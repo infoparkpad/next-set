@@ -1,0 +1,108 @@
+# id|name|group|needs|unit|ratio to bench 1RM|reps|coach|why
+barbell-bench-press|Bench press|press|gym|bar|1|5-8|Jeff Nippard|A top-tier chest builder that is easy to load a little heavier over time.
+machine-chest-press|Machine chest press|press|gym|stack|1|6-10|Jeff Nippard|Ranked in his top tier. Stable, so all your effort goes into the chest.
+dumbbell-bench-press|Dumbbell bench press|press|db,bench|db|0.4|6-10|Jeff Nippard|A longer stretch at the bottom than a bar allows.
+smith-machine-bench-press|Smith bench press|press|gym|bar|1|6-10||The same press on rails. Good when the benches are full.
+kettlebell-floor-press|Kettlebell floor press|press|kb|kb|0.36|8-15||A chest press you can do with no bench.
+push-up|Push-up|press|bw|bw|0|8-25|Milo Wolf|He likes push-ups with your hands raised, so the chest drops deeper.
+dumbbell-incline-bench-press|Incline dumbbell press|incline|db,bench|db|0.35|8-12|Jeff Nippard|Trains the upper chest through a deep stretch.
+barbell-incline-bench-press|Incline bench press|incline|gym|bar|0.8|6-10|Mike Israetel|An incline press with a deep stretch is his go-to for chest.
+smith-machine-incline-bench-press|Smith incline press|incline|gym|bar|0.85|8-12||Steady path, so you can push close to failure safely.
+incline-machine-chest-press|Incline machine press|incline|gym|stack|0.85|8-12||Upper chest without having to balance anything.
+decline-push-up|Feet-up push-up|incline|bw|bw|0|8-20|Milo Wolf|Feet up and hands on books or handles gives a deep stretch.
+cable-pec-fly|Cable fly|fly|gym|cable|0.18|10-15|Jeff Nippard|Cable flyes sit just under his top tier for chest.
+machine-pec-fly|Pec deck|fly|gym|stack|0.75|10-15||Steady tension across the whole rep.
+cable-low-to-high-fly|Low-to-high cable fly|fly|gym|cable|0.14|12-20||Leans toward the upper chest.
+dumbbell-chest-fly|Dumbbell fly|fly|db,bench|db|0.17|10-15||All of the work is in the stretch.
+lat-pulldown|Lat pulldown|pulldown|gym|stack|0.8|8-12|Jeff Nippard|He puts pulldowns in his top tier for back.
+neutral-grip-lat-pulldown|Close-grip pulldown|pulldown|gym|stack|0.82|8-12|Jeff Nippard|A neutral grip is easy on the shoulders and still top tier.
+single-arm-lat-pulldown|One-arm pulldown|pulldown|gym|cable|0.42|10-15|Jeff Nippard|The half-kneeling version is in his top group. Big lat stretch.
+pull-ups|Pull-up|pulldown|bar|bw|0|5-12||Hard to beat if you own a bar.
+machine-assisted-pull-up|Assisted pull-up|pulldown|gym|assist|0|6-12||A pull-up with some help. Lower the help as you get stronger.
+machine-lat-pullover|Machine pullover|pulldown|gym|stack|0.7|10-15||Trains the lats without your arms giving out first.
+chest-supported-t-bar-row|Chest-supported row|row|gym|plate|0.7|8-12|Jeff Nippard|He calls chest-supported rows the best all-around back lift.
+chest-supported-dumbbell-row|Chest-supported dumbbell row|row|db,bench|db|0.36|8-12|Jeff Nippard|The same idea with dumbbells on an incline bench.
+machine-seated-cable-row|Seated cable row|row|gym|stack|0.85|8-12||Let your shoulder blades stretch forward each rep.
+dumbbell-single-arm-row|One-arm dumbbell row|row|db|db|0.45|8-12|Jeff Nippard|High on his list for back.
+meadows-row|Meadows row|row|gym|plate|0.42|8-12|Jeff Nippard|One of his best-rated rows, with a long stretch.
+barbell-bent-over-row|Barbell row|row|gym|bar|0.8|6-10|Mike Israetel|His pick for back. It hits lats, mid-back and lower back together.
+pendlay-row|Pendlay row|row|gym|bar|0.75|6-10|Jeff Nippard|He likes these from a small step for extra range.
+kettlebell-single-arm-row|One-arm kettlebell row|row|kb|kb|0.42|8-15||Brace a hand on a chair and pull to your hip.
+kettlebell-gorilla-row|Gorilla row|row|kb|kb|0.34|8-12||Two bells on the floor, one arm at a time.
+inverted-row|Inverted row|row|bar|bw|0|8-15||A row using only your bodyweight.
+machine-hack-squat|Hack squat|squat|gym|plate|1.2|6-10|Jeff Nippard|His top pick for quads. Go deep and control the way down.
+barbell-squat|Back squat|squat|gym|bar|1.3|5-8|Jeff Nippard|Top tier for quads, and it trains the whole lower body.
+belt-squat|Belt squat|squat|gym|plate|1.2|8-12|Mike Israetel|His favorite for quads. Hard on the legs, easy on the back.
+pendulum-squat-v-squat|Pendulum squat|squat|gym|plate|0.8|8-12|Jeff Nippard|Top tier for quads, with a very deep bottom.
+smith-machine-squat|Smith squat|squat|gym|bar|1.25|6-10|Jeff Nippard|Top tier for quads. Put your feet slightly forward.
+machine-leg-press|Leg press|squat|gym|plate|2.2|8-15|Greg Nuckols|He points out you can do more hard sets on this than on squats.
+front-squat|Front squat|squat|gym|bar|1.05|5-8||Upright chest, more quads.
+kettlebell-goblet-squat|Goblet squat|squat|kb|kb|0.5|10-20||The best place to start squatting at home.
+dumbbell-goblet-squat|Dumbbell goblet squat|squat|db|db1|0.5|10-20||Hold one dumbbell at your chest and sit deep.
+bodyweight-squat|Bodyweight squat|squat|bw|bw|0|15-30||Slow on the way down makes these much harder.
+machine-leg-extension|Leg extension|quads|gym|stack|0.85|10-15|Milo Wolf|Finish with a few half reps at the bottom, where the quads are stretched.
+sissy-squat|Sissy squat|quads|bw|bw|0|6-15|Milo Wolf|He uses these to load the quads in a deep stretch.
+walking-lunge|Walking lunge|quads|db|db|0.22|8-12|Jeff Nippard|His top overall pick for glutes. Take long steps.
+dumbbell-bulgarian-split-squat|Bulgarian split squat|quads|db|db|0.25|8-12||One leg at a time shows you which side is weaker.
+front-foot-elevated-split-squat|Front-foot-up split squat|quads|bw|bw|0|8-15|Mike Israetel|Raising the front foot gives the extra depth he looks for.
+barbell-romanian-deadlift|Romanian deadlift|hinge|gym|bar|1.15|6-10|Jeff Nippard|Loads the hamstrings while they are stretched.
+barbell-stiff-leg-deadlifts|Stiff-leg deadlift|hinge|gym|bar|1.1|6-10|Mike Israetel|His pick for hamstrings. Stop when your back wants to round.
+good-mornings|Good morning|hinge|gym|bar|0.6|8-12|Mike Israetel|His other hamstring pick. Start much lighter than you think.
+trap-bar-deadlift|Trap bar deadlift|hinge|gym|bar|1.7|5-8||A strong pull that is kinder to your back.
+deficit-dumbbell-romanian-deadlift|Deficit dumbbell RDL|hinge|db|db|0.42|8-12||Standing on a plate adds stretch at the bottom.
+machine-45-degree-back-extension|Back extension|hinge|gym|bw|0|10-20||Glutes, hamstrings and lower back with little fatigue.
+kettlebell-romanian-deadlift|Kettlebell RDL|hinge|kb|kb|0.45|10-15||Push your hips back until your hamstrings pull tight.
+seated-leg-curl|Seated leg curl|hams|gym|stack|0.6|8-12|Jeff Nippard|Sitting keeps the hamstrings longer, which grew more muscle than lying down in one study.
+lying-leg-curl|Lying leg curl|hams|gym|stack|0.5|8-12|Menno Henselmans|He says most lifters undertrain hamstrings because they count on squats.
+nordic-hamstring-curl|Nordic curl|hams|bw|bw|0|3-8||Very hard. Lower slowly and push back up with your hands.
+barbell-hip-thrust|Hip thrust|glutes|gym|bar|1.5|8-12||Heavy glute work that spares the back.
+machine-hip-thrust|Machine hip thrust|glutes|gym|plate|1.5|8-12||Same lift without the setup.
+kettlebell-hip-thrust|Kettlebell hip thrust|glutes|kb|kb|0.6|12-20||Shoulders on the couch, bell on your hips.
+machine-hip-abduction|Hip abduction|glutes|gym|stack|0.8|12-20||Side glutes. Lean forward a little.
+single-leg-glute-bridge|One-leg glute bridge|glutes|bw|bw|0|10-20||No equipment needed.
+machine-plate-loaded-front-military-press|Machine shoulder press|ohp|gym|plate|0.65|8-12||Steady path for the front and side delts.
+dumbbell-seated-overhead-press|Seated dumbbell press|ohp|db|db|0.28|8-12||A bigger range than a bar.
+barbell-overhead-press|Overhead press|ohp|gym|bar|0.63|5-8||The classic test of shoulder strength.
+two-arm-kettlebell-military-press|Kettlebell press|ohp|kb|kb|0.26|6-12||Squeeze your glutes so your back stays flat.
+pike-push-up|Pike push-up|ohp|bw|bw|0|6-15||Shoulder press with no equipment.
+cable-low-single-arm-lateral-raise|Cable lateral raise|sidedelt|gym|cable|0.09|12-20|Jeff Nippard|His number one for side delts. The cable pulls hardest where they are stretched.
+machine-lateral-raise|Machine lateral raise|sidedelt|gym|stack|0.35|12-20||Easy to push close to failure.
+dumbbell-lateral-raise|Dumbbell lateral raise|sidedelt|db|db|0.12|12-20|Mike Israetel|Strict reps with a slow way down.
+leaning-cable-lateral-raise|Leaning cable raise|sidedelt|gym|cable|0.09|12-20||Leaning away adds stretch at the bottom.
+band-lateral-raise|Band lateral raise|sidedelt|band|bw|0|15-25||Light, quick and easy to do at home.
+reverse-pec-deck|Reverse pec deck|reardelt|gym|stack|0.4|12-20|Jeff Nippard|Sitting sideways on this is in his top tier for rear delts.
+cable-crossover-rear-delt-fly|Reverse cable crossover|reardelt|gym|cable|0.08|12-20|Jeff Nippard|Crossing your arms gives a deep stretch with high tension.
+cable-rope-face-pulls|Face pull|reardelt|gym|cable|0.35|12-20||Rear delts and upper back.
+dumbbell-rear-delt-fly|Dumbbell rear delt fly|reardelt|db|db|0.1|12-20||Good at home. Use light weight and no swinging.
+bayesian-curl|Bayesian curl|biceps|gym|cable|0.17|8-15|Menno Henselmans|His favorite biceps lift. The cable pulls your arm behind you for a long stretch.
+dumbbell-incline-curl|Incline curl|biceps|db,bench|db|0.16|8-12|Mike Israetel|Lying back keeps the biceps long. Henselmans rates it too.
+ez-bar-preacher-curl|Preacher curl|biceps|gym|ezbar|0.36|8-12|Menno Henselmans|One of his three best curls. Fight the bottom half.
+machine-preacher-curl|Machine preacher curl|biceps|gym|stack|0.36|8-12||Same idea with a smoother feel.
+dumbbell-curl|Dumbbell curl|biceps|db|db|0.2|8-15||Simple and effective at home.
+kettlebell-curl|Kettlebell curl|biceps|kb|kb|0.2|8-15||Hold the handle and let the bell hang.
+dumbbell-hammer-curl|Hammer curl|biceps|db|db|0.22|8-15||Adds forearm and the muscle under the biceps.
+band-curl|Band curl|biceps|band|bw|0|12-25||Easy to do at home. Stand wider to make it harder.
+towel-isometric-curls|Towel curl hold|biceps|bw|bw|0|20-40||Stand on a towel and pull as hard as you can. Count seconds as reps.
+cable-rope-overhead-tricep-extension|Overhead rope extension|triceps|gym|cable|0.35|10-15|Jeff Nippard|His top triceps pick. Overhead grew more than pushdowns in one small study.
+cable-overhead-straight-bar-extensions|Overhead bar extension|triceps|gym|cable|0.36|10-15|Jeff Nippard|The bar version is the one he rates highest.
+ez-bar-skullcrusher|Skull crusher|triceps|gym|ezbar|0.38|8-12|Mike Israetel|Lower it behind your head for more stretch.
+cable-rope-pushdown|Rope pushdown|triceps|gym|cable|0.38|10-15||Easy on the elbows.
+dumbbell-seated-overhead-tricep-extension|Overhead dumbbell extension|triceps|db|db1|0.27|10-15||One dumbbell, both hands, elbows up.
+diamond-push-ups|Diamond push-up|triceps|bw|bw|0|6-20||Hands close, elbows in.
+bench-dips|Bench dip|triceps|bw|bw|0|10-20|Jeff Nippard|High on his triceps list. Stop if the front of your shoulder hurts.
+standing-calf-raise-machine|Standing calf raise|calves|gym|stack|1.3|8-15|Milo Wolf|Pause at the bottom. Calves respond well to the stretched half.
+calf-press|Leg press calf raise|calves|gym|plate|1.7|10-15|Jeff Nippard|Part of his two-day plan. Let your heels sink.
+machine-seated-calf-raise|Seated calf raise|calves|gym|plate|0.7|10-15||Works the lower calf.
+kettlebell-calf-raise|Kettlebell calf raise|calves|kb|kb|0.6|12-20||Stand on a step and sink your heels.
+dumbbell-single-leg-calf-raise|One-leg calf raise|calves|db|db1|0.25|10-15||Off a stair, with a slow way down.
+single-leg-standing-calf-raise|One-leg calf raise (no weight)|calves|bw|bw|0|12-25|Milo Wolf|Add half reps at the bottom when you can't finish a full one.
+kneeling-cable-crunch|Cable crunch|abs|gym|cable|0.5|10-15|Jeff Nippard|Part of his two-day plan. Abs grow like any other muscle.
+hanging-knee-raises|Hanging knee raise|abs|bar|bw|0|8-15||Curl your hips up instead of just lifting your legs.
+captains-chair-knee-raise|Captain's chair knee raise|abs|gym|bw|0|8-15||Back flat on the pad.
+dead-bug|Dead bug|abs|bw|bw|0|8-15||Keep your lower back pressed to the floor.
+v-up|V-up|abs|bw|bw|0|8-20||Hard and needs nothing.
+kettlebell-swing|Kettlebell swing|swing|kb|kb|0.45|12-20||Heart rate and hips at once. It's a hinge, so don't squat it.
+kettlebell-thruster|Kettlebell thruster|swing|kb|kb|0.22|8-12||Squat straight into a press.
+mountain-climber|Mountain climber|carry|bw|bw|0|20-40||Fast feet, flat back.
+kettlebell-suitcase-carry|Suitcase carry|carry|kb|kb|0.45|20-40||Walk and don't lean. Count seconds as reps.
+kettlebell-halo|Kettlebell halo|carry|kb|kb|0.18|8-12||Slow circles to finish.

@@ -1,0 +1,47 @@
+import test from 'node:test'; import assert from 'node:assert/strict'
+import * as E from '../src/engine.js'; import { COMMON, IDEAS } from '../src/foods.js'; import { LIFTS } from '../src/lifts.js'
+const today = '2026-12-28', P = { sex: 'male', age: 35, height: 71, weight: 185, level: 'some', goal: 'bulk', gymDays: 2, homeDays: 2, home: ['kb', 'bw'], homeWeights: [25, 35, 50], minutes: 60, job: 'mixed', access: ['kitchen'] }
+const C = o => ({ profile: P, workouts: [], pains: [], prefs: {}, fresh: [], foods: [], steps: [], weights: [], today, ...o })
+let t = 1; const W = (d, plan, ...items) => ({ id: 'w' + t, d, plan, start: t++, done: true, items: items.map(([lift, ...sets]) => ({ lift, sets: sets.map(([w, r, left]) => ({ w, r, left, ok: 1 })) })) })
+test('dates survive month ends and clock changes', () => { assert.equal(E.addDays('2026-12-31', 1), '2027-01-01'); assert.equal(E.between('2026-03-07', '2026-03-09'), 2); assert.equal(E.monday('2027-01-03'), '2026-12-28') })
+test('every plan fills for him, at gym and home, with no repeats', () => { for (const k of ['A', 'B', 'C', 'arms', 'circuit']) { const s = E.session(k, C()); assert.ok(s.items.length >= 5, k + s.items.length); assert.equal(new Set(s.items.map(i => i.lift)).size, s.items.length); for (const i of s.items) assert.ok(E.doable(E.LIFT[i.lift], s.place, P), i.lift) } })
+test('home works with no equipment at all', () => { const s = E.session('arms', C({ profile: { ...P, home: [] } })); assert.ok(s.items.length >= 3); s.items.forEach(i => assert.equal(E.LIFT[i.lift].unit, 'bw')) })
+test('adds a rep, then weight, then backs off', () => {
+  const s = (...w) => E.suggest('barbell-bench-press', C({ workouts: w }))
+  assert.deepEqual([s(W('2026-12-24', 'A', ['barbell-bench-press', [135, 7], [135, 6]])).w, s(W('2026-12-24', 'A', ['barbell-bench-press', [135, 7], [135, 6]])).r], [135, 7])
+  const up = s(W('2026-12-24', 'A', ['barbell-bench-press', [135, 8], [135, 8]])); assert.deepEqual([up.w, up.r, up.up], [140, 5, true])
+  assert.equal(s(W('2026-12-20', 'A', ['barbell-bench-press', [150, 4]]), W('2026-12-24', 'A', ['barbell-bench-press', [150, 4]])).w, 135)
+  assert.equal(s(W('2026-11-01', 'A', ['barbell-bench-press', [150, 8]])).w, 135)
+})
+test('home weights snap to what he owns and never ask for more', () => {
+  const w = r => E.suggest('kettlebell-goblet-squat', C({ place: 'home', workouts: [W('2026-12-24', 'circuit', ['kettlebell-goblet-squat', [r, 20], [r, 20]])] }))
+  assert.equal(w(35).w, 50); assert.equal(w(50).w, 50); assert.equal(w(50).r, 21)
+  assert.ok(P.homeWeights.includes(E.suggest('kettlebell-curl', C({ place: 'home' })).w))
+})
+test('a 30 lb curl moves the bench guess', () => {
+  const a = E.predict('barbell-bench-press', C({ profile: { ...P, known: { 'dumbbell-curl': { w: 30, r: 10 } } } })).max, b = E.predict('barbell-bench-press', C({ profile: { ...P, known: { 'dumbbell-curl': { w: 20, r: 10 } } } })).max
+  assert.ok(a > b && a > 150 && a < 230, String(a))
+})
+test('first weights are sane for a 185 lb man', () => { for (const l of LIFTS.filter(l => l.r)) { const s = E.suggest(l.id, C({ place: 'gym' })); assert.ok(s.w >= 0 && s.r >= l.lo && s.r <= l.hi, l.id + JSON.stringify(s)) } const b = E.suggest('barbell-bench-press', C()); assert.ok(b.w >= 85 && b.w <= 125, String(b.w)) })
+test('gym days alternate and home days alternate', () => { assert.equal(E.nextGym([], P), 'A'); assert.equal(E.nextGym([W('2026-12-20', 'A')], P), 'B'); assert.equal(E.nextHome([W('2026-12-20', 'arms')], P), 'circuit') })
+test('circuits go round', () => { const s = E.session('circuit', C()); s.items[0].sets[0].ok = 1; assert.deepEqual(E.nextSet(s), [1, 0]) })
+test('sore lifts are left out for two weeks', () => { const s = E.session('A', C({ pains: [{ d: '2026-12-20', lift: 'barbell-bench-press' }] })); assert.ok(!s.items.some(i => i.lift === 'barbell-bench-press')); assert.ok(E.session('A', C({ pains: [{ d: '2026-12-01', lift: 'barbell-bench-press' }] })).items.some(i => i.lift === 'barbell-bench-press')) })
+test('one new lift a week, only after four workouts, never a main lift, never repeated', () => {
+  assert.equal(E.freshLift(C()), null)
+  const workouts = [1, 2, 3, 4].map(i => W('2026-12-1' + i, 'A')), fresh = [], got = new Set(); let d = today
+  for (let i = 0; i < 30; i++) { const f = E.freshLift(C({ workouts, fresh, today: d })); assert.ok(f, 'ran out at week ' + i); if (i < 10) assert.ok(!got.has(f.lift)); got.add(f.lift); assert.ok(E.LIFT[f.lift].coach); assert.ok(!E.slotsOf(f.slot.split('-')[0]).find(s => s.key === f.slot).main); fresh.push({ ...f, state: 'skip' }); d = E.addDays(d, 7) }
+})
+test('volume counts the main muscle once and helpers half', () => { const v = E.volume([W(today, 'A', ['barbell-bench-press', [135, 5], [135, 5]])], today, today); assert.equal(v.Chest, 2); assert.equal(v.Triceps, 1); assert.equal(v.Quads, 0) })
+test('records need a past to beat', () => { const a = W('2026-12-20', 'A', ['barbell-bench-press', [135, 5]]), b = W('2026-12-24', 'A', ['barbell-bench-press', [140, 5]]); assert.equal(E.records([a], a).length, 0); assert.equal(E.records([a, b], b).length, 1) })
+test('food targets add up', () => { const T = E.targets(P); assert.ok(T.kcal > 2600 && T.kcal < 3400, JSON.stringify(T)); assert.ok(Math.abs(T.p * 4 + T.c * 4 + T.f * 9 - T.kcal) < 30); assert.ok(T.p >= 140 && T.p <= 170) })
+test('reads estimates pasted from Claude', () => {
+  assert.deepEqual(E.readFood('Chicken bowl: 650 kcal, 45p 60c 22f'), { name: 'Chicken bowl', kcal: 650, p: 45, c: 60, f: 22 })
+  assert.deepEqual(E.readFood('Steak and eggs - 1,020 calories, 62g protein, 40 g carbs, 58g fat'), { name: 'Steak and eggs', kcal: 1020, p: 62, c: 40, f: 58 })
+  assert.deepEqual(E.readFood('**Pasta**\nCalories: 700\nProtein: 30 g\nCarbs: 90 g\nFat: 20 g'), { name: 'Pasta', kcal: 700, p: 30, c: 90, f: 20 })
+  assert.equal(E.readFood('hello'), null)
+})
+test('calories only change on enough weigh-ins', () => { const w = n => Array.from({ length: n }, (_, i) => ({ d: E.addDays(today, -i * 3), w: 185 })); assert.equal(E.calorieChange(P, w(3), today), null); assert.equal(E.calorieChange(P, w(6), today).add, 150); assert.equal(E.calorieChange({ ...P, kcalAdjDay: '2026-12-20' }, w(6), today), null) })
+test('ideas respect kitchen, allergies and time', () => { const i = E.ideas({ access: ['cafe'], avoid: ['egg'] }, { kcal: 500, p: 40, f: 20 }, 12, 9); assert.ok(i.length); i.forEach(x => { assert.ok(x.at.includes('cafe')); assert.ok(!x.has.includes('egg')) }); assert.ok(E.ideas(P, { kcal: 300, p: 40, f: 5 }, 8).length === 3) })
+test('low steps and high fat is called out with a plan for tomorrow', () => { const c = E.checkin(today, C({ steps: [{ d: today, n: 2100 }], foods: [{ d: today, kcal: 2900, p: 90, c: 200, f: 190 }] })); assert.equal(c.head, 'Low activity and high fat'); assert.ok(c.next.some(x => /walk/.test(x))); assert.ok(c.next.some(x => /leaner/.test(x))); assert.ok(E.checkin(today, C()).empty) })
+test('supplement view compares before and during', () => { const b = 'barbell-bench-press', r = E.compare({ start: '2026-11-30' }, C({ workouts: [W('2026-11-05', 'A', [b, [100, 5]]), W('2026-11-26', 'A', [b, [103, 5]]), W('2026-12-03', 'A', [b, [105, 5]]), W('2026-12-24', 'A', [b, [115, 5]])] })); assert.ok(r.during.strength > r.before.strength && r.before.strength > 0); assert.equal(r.days, 29) })
+test('food numbers match their calories', () => { for (const x of [...COMMON, ...IDEAS]) if (!/beer|wine/i.test(x.name)) assert.ok(Math.abs(x.p * 4 + x.c * 4 + x.f * 9 - x.kcal) <= Math.max(25, x.kcal * .13), `${x.name} ${x.kcal} vs ${x.p * 4 + x.c * 4 + x.f * 9}`) })

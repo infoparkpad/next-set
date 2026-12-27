@@ -1,0 +1,276 @@
+// All the decisions the app makes. No screens and no storage in here, so it can be tested on its own.
+import { LIFTS, MUSCLES } from './lifts.js'
+import { IDEAS } from './foods.js'
+export { MUSCLES }
+export const LIFT = Object.fromEntries(LIFTS.map(l => [l.id, l]))
+export const WEIGHTED = new Set(['bar', 'db', 'db1', 'stack', 'cable', 'plate', 'kb', 'ezbar'])
+const DAY = 864e5
+export const day = (t = new Date()) => { t = new Date(t); return `${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, '0')}-${String(t.getDate()).padStart(2, '0')}` }
+const noon = d => { const [y, m, n] = d.split('-').map(Number); return new Date(y, m - 1, n, 12) }
+export const addDays = (d, n) => { const t = noon(d); t.setDate(t.getDate() + n); return day(t) }
+export const between = (a, b) => Math.round((noon(b) - noon(a)) / DAY)
+export const monday = d => addDays(d, -((noon(d).getDay() + 6) % 7))
+const mean = a => a.length ? a.reduce((x, y) => x + y, 0) / a.length : 0
+const byDate = (a, b) => a.start - b.start
+
+/* ---------- strength ---------- */
+export const e1rm = (w, reps, left = 0) => w * (1 + Math.min(reps + left, 20) / 30)
+export function history(workouts, id) {
+  return workouts.filter(w => w.done).sort(byDate).flatMap(w => {
+    const x = w.items.find(i => i.lift === id), sets = x ? x.sets.filter(s => s.ok) : []
+    return sets.length ? [{ d: w.d, sets }] : []
+  })
+}
+const best = sets => Math.max(...sets.map(s => e1rm(s.w, s.r, s.left ?? 1)))
+const LOWER = new Set(['squat', 'quads', 'hinge', 'hams', 'glutes', 'calves', 'swing'])
+const START = { male: { new: .6, some: .8, mid: 1.05, adv: 1.3 }, female: { new: .35, some: .5, mid: .68, adv: .88 } }
+
+/** Best guess of a 1-rep max on a lift from everything else that has been lifted, or from bodyweight. */
+export function predict(id, ctx) {
+  const lift = LIFT[id]; if (!lift.r) return null
+  const m = lift.m[0][0], known = []
+  for (const l of LIFTS) {
+    if (!l.r || l.id === id) continue
+    const h = history(ctx.workouts, l.id).slice(-3); if (!h.length) continue
+    known.push({ l, idx: Math.max(...h.map(x => best(x.sets))) / l.r })
+  }
+  for (const [k, v] of Object.entries(ctx.profile.known || {})) if (v?.w && v?.r && k !== id && !known.some(x => x.l.id === k)) known.push({ l: LIFT[k], idx: e1rm(v.w, v.r, 1) / LIFT[k].r })
+  const self = ctx.profile.known?.[id]
+  if (self?.w && self?.r) return { max: e1rm(self.w, self.r, 1), from: 'what you told me you lift' }
+  if (known.length) {
+    let sum = 0, tot = 0, top = null
+    for (const { l, idx } of known) {
+      const same = l.g === lift.g ? 8 : l.m[0][0] === m ? 5 : LOWER.has(l.g) === LOWER.has(lift.g) ? 1.5 : .3
+      sum += same * idx; tot += same; if (!top || same > top.same) top = { same, l }
+    }
+    return { max: sum / tot * lift.r, from: `your ${top.l.name.toLowerCase()}` }
+  }
+  const p = ctx.profile
+  if (!p.weight) return null
+  return { max: p.weight * START[p.sex || 'male'][p.level || 'some'] * lift.r, from: 'your bodyweight and experience' }
+}
+
+const step = (lift, w) => ({ bar: ['squat', 'hinge', 'glutes'].includes(lift.g) ? 10 : 5, ezbar: 5, db: 5, db1: 5, cable: w < 30 ? 2.5 : 5, stack: w < 60 ? 5 : 10, plate: 10, kb: 5, assist: 10 }[lift.unit] || 0)
+/** Rounds down to a weight that exists: the bar, the gym's jumps, or what is at home. */
+export function fit(lift, w, home) {
+  if (home?.length && ['db', 'db1', 'kb'].includes(lift.unit)) { const own = [...home].sort((a, b) => a - b); return own.filter(x => x <= w + .01).pop() ?? own[0] }
+  const s = { bar: 5, ezbar: 5, db: 5, db1: 5, cable: 2.5, stack: 5, plate: 5, kb: 5 }[lift.unit] || 5
+  return Math.max({ bar: 45, ezbar: 20, db: 5, db1: 5, kb: 10, plate: 0, stack: 5, cable: 2.5 }[lift.unit] ?? 0, Math.floor(w / s + 1e-6) * s)
+}
+export function suggest(id, ctx) {
+  const lift = LIFT[id], home = ctx.place === 'home' ? ctx.profile.homeWeights : null, h = history(ctx.workouts, id), last = h.at(-1)
+  const { lo, hi } = lift
+  if (!last) {
+    if (lift.unit === 'bw') return { w: 0, r: Math.round((lo + hi) / 2), why: 'First time. Stop 2 reps before you would fail.', first: true }
+    if (lift.unit === 'assist') return { w: 60, r: lo, why: 'First time. This number is the help you get, so lower is harder.', first: true }
+    const g = predict(id, ctx); if (!g) return { w: fit(lift, 0, home), r: lo, why: 'First time. Start light and add weight until it feels like work.', first: true }
+    const w = fit(lift, g.max / (1 + (lo + 3) / 30) * .9, home)
+    return { w, r: Math.max(lo, Math.min(hi, Math.floor(30 * (g.max / Math.max(w, 1) - 1) - 3))), why: `Starting guess from ${g.from}, set a little light. Change it if it feels wrong.`, first: true }
+  }
+  const w = last.sets.at(-1).w, reps = last.sets.map(s => s.r), low = Math.min(...reps), gap = between(last.d, ctx.today), left = last.sets.at(-1).left
+  if (lift.unit === 'bw') return { w: 0, r: low >= hi ? low + 1 : low + 1, why: low >= hi ? 'You passed the top of the range. Slow the way down or move to a harder version.' : `You got ${reps.join(', ')} last time. Beat your lowest set by one.` }
+  if (gap > 21) return { w: lift.unit === 'assist' ? w + 10 : fit(lift, w * .9, home), r: lo, why: `It has been ${gap} days. Come back a little lighter.` }
+  if (lift.unit === 'assist') return low >= hi ? { w: Math.max(0, w - 10), r: lo, why: 'You hit every rep, so take 10 lb of help away.' } : { w, r: Math.min(hi, low + 1), why: `Last time: ${reps.join(', ')}. Add a rep.` }
+  if (low >= hi || (low >= lo && left >= 3)) {
+    const next = home?.length && ['db', 'db1', 'kb'].includes(lift.unit) ? [...home].sort((a, b) => a - b).find(x => x > w) : w + step(lift, w)
+    if (next) return { w: next, r: lo, up: true, why: low >= hi ? `You got ${reps.join(', ')} at ${w} lb. Time to go up.` : `Your last set was easy at ${w} lb. Time to go up.` }
+    return { w, r: low + 1, why: 'This is your heaviest weight at home. Keep adding reps and slow the way down.' }
+  }
+  const prev = h.at(-2)
+  if (low < lo && prev && Math.min(...prev.sets.map(s => s.r)) < lo && prev.sets.at(-1).w === w) return { w: fit(lift, w * .9, home), r: lo, why: 'Two tough sessions in a row here. Drop 10% and build back up.' }
+  return { w, r: Math.max(lo, Math.min(hi, low + 1)), why: `Last time: ${reps.join(', ')} at ${w} lb. Add a rep.` }
+}
+/** Lifts that are far behind or ahead of the rest. */
+export function balance(ctx) {
+  const all = LIFTS.filter(l => l.r).map(l => ({ l, h: history(ctx.workouts, l.id).slice(-3) })).filter(x => x.h.length)
+  if (all.length < 4) return []
+  const rows = all.map(({ l, h }) => ({ l, max: Math.max(...h.map(x => best(x.sets))) })), idx = rows.map(x => x.max / x.l.r).sort((a, b) => a - b), mid = idx[idx.length >> 1]
+  return rows.map(x => ({ ...x, pct: x.max / x.l.r / mid, expect: Math.round(mid * x.l.r / 5) * 5 })).filter(x => x.pct < .78 || x.pct > 1.3).sort((a, b) => a.pct - b.pct)
+}
+export function records(workouts, w) {
+  const out = []
+  for (const x of w.items) {
+    const now = x.sets.filter(s => s.ok), lift = LIFT[x.lift]; if (!now.length || !lift) continue
+    const past = history(workouts.filter(y => y.id !== w.id && y.start < w.start), x.lift); if (!past.length) continue
+    if (WEIGHTED.has(lift.unit)) {
+      const score = s => e1rm(s.w, s.r), top = now.reduce((a, b) => score(b) > score(a) ? b : a)
+      if (score(top) > Math.max(...past.flatMap(p => p.sets.map(score))) + .01) out.push({ lift: x.lift, text: `${lift.name}: ${top.w} lb × ${top.r}` })
+    } else if (lift.unit === 'bw') { const r = Math.max(...now.map(s => s.r)); if (r > Math.max(...past.flatMap(p => p.sets.map(s => s.r)))) out.push({ lift: x.lift, text: `${lift.name}: ${r} reps` }) }
+  }
+  return out
+}
+
+/* ---------- weekly muscle work ---------- */
+const FOLD = { Obliques: 'Core', Abductors: 'Glutes' }
+export const GOAL = Object.fromEntries(MUSCLES.map(m => [m, ['Traps', 'Forearms', 'Adductors', 'Lower Back', 'Front Delts', 'Core'].includes(m) ? 5 : ['Rear Delts', 'Calves', 'Glutes'].includes(m) ? 8 : 10]))
+export function volume(workouts, from, to) {
+  const v = Object.fromEntries(MUSCLES.map(m => [m, 0]))
+  for (const w of workouts) if (w.d >= from && w.d <= to) for (const x of w.items) {
+    const n = x.sets.filter(s => s.ok).length, seen = new Set(); if (!n || !LIFT[x.lift]) continue
+    LIFT[x.lift].m.forEach(([name, share], i) => { const m = FOLD[name] || name; if (m in v && !seen.has(m) && share >= .5) { seen.add(m); v[m] += n * (i ? .5 : 1) } })
+  }
+  return v
+}
+
+/* ---------- plans ---------- */
+// Star: a main lift that stays put so progress can be compared.
+const PLAN = {
+  A: { name: 'Gym A', place: 'gym', slots: 'press*3 squat*3 pulldown*3 hams3 sidedelt3 triceps2 calves3' },
+  B: { name: 'Gym B', place: 'gym', slots: 'hinge*3 incline*3 row*3 quads3 biceps3 reardelt2 abs2' },
+  C: { name: 'Gym C', place: 'gym', slots: 'squat3 ohp*3 pulldown3 glutes3 fly3 biceps2 triceps2' },
+  arms: { name: 'Arms and shoulders', place: 'home', slots: 'sidedelt3 biceps3 triceps3 ohp3 calves3 reardelt2 abs2' },
+  circuit: { name: 'Kettlebell circuit', place: 'home', circuit: true, slots: 'swing3 squat3 row3 ohp3 press3 carry3' },
+}
+const USE = { 'C-squat': 'machine-leg-press', 'C-pulldown': 'neutral-grip-lat-pulldown', 'B-quads': 'machine-leg-extension', 'C-fly': 'cable-pec-fly' }
+export const planName = k => PLAN[k]?.name || 'Workout'
+export const slotsOf = k => PLAN[k].slots.split(' ').map(s => { const [, g, star, n] = s.match(/^([a-z]+)(\*?)(\d)$/); return { key: `${k}-${g}`, g, main: !!star, sets: +n } })
+const HURTS = {
+  shoulder: 'barbell-bench-press barbell-incline-bench-press barbell-overhead-press bench-dips dumbbell-chest-fly pike-push-up',
+  back: 'barbell-romanian-deadlift barbell-stiff-leg-deadlifts good-mornings trap-bar-deadlift deficit-dumbbell-romanian-deadlift kettlebell-romanian-deadlift kettlebell-swing barbell-bent-over-row pendlay-row barbell-squat front-squat kettlebell-gorilla-row',
+  knee: 'sissy-squat walking-lunge front-squat barbell-squat dumbbell-bulgarian-split-squat front-foot-elevated-split-squat machine-leg-extension kettlebell-thruster',
+  elbow: 'ez-bar-skullcrusher diamond-push-ups ez-bar-preacher-curl machine-preacher-curl cable-overhead-straight-bar-extensions',
+}
+export function doable(l, place, profile, sore = []) {
+  if (sore.includes(l.id) || (profile.hurts || []).some(h => HURTS[h]?.split(' ').includes(l.id))) return false
+  if (place === 'gym') return !['bw', 'band'].includes(l.eq[0]) && l.unit !== 'kb'
+  return l.eq.every(e => e === 'bw' || (profile.home || []).includes(e))
+}
+export function choices(g, place, profile, sore) {
+  const c = LIFTS.filter(l => l.g === g && doable(l, place, profile, sore))
+  // At home, anything with weight comes before bodyweight.
+  return place === 'home' ? c.sort((a, b) => (a.unit === 'bw') - (b.unit === 'bw')) : c
+}
+export const sorePlaces = (pains, today) => pains.filter(p => between(p.d, today) < 14).map(p => p.lift)
+export function nextGym(workouts, profile) {
+  const order = (profile.gymDays || 2) >= 3 ? ['A', 'B', 'C'] : ['A', 'B'], last = workouts.filter(w => w.done && order.includes(w.plan)).sort(byDate).at(-1)
+  return order[last ? (order.indexOf(last.plan) + 1) % order.length : 0]
+}
+export function nextHome(workouts, profile) {
+  if (!(profile.home || []).includes('kb')) return 'arms'
+  const last = workouts.filter(w => w.done && ['arms', 'circuit'].includes(w.plan)).sort(byDate).at(-1)
+  return last?.plan === 'arms' ? 'circuit' : 'arms'
+}
+export function liftFor(slot, plan, ctx) {
+  const place = PLAN[plan].place, sore = sorePlaces(ctx.pains, ctx.today), all = choices(slot.g, place, ctx.profile, sore)
+  const want = ctx.prefs.swap?.[slot.key] || USE[slot.key]
+  if (plan === 'circuit') return all.find(l => l.id === want) || all.find(l => l.unit === 'kb') || all[0]
+  return all.find(l => l.id === want) || all[0]
+}
+export function session(plan, ctx) {
+  const count = { 30: 4, 45: 5, 60: 6, 75: 7 }[ctx.profile.minutes || 60] || 6, seen = ctx.workouts.filter(w => w.done).length, items = []
+  for (const s of slotsOf(plan)) {
+    if (items.length >= count && !PLAN[plan].circuit) break
+    const l = liftFor(s, plan, ctx); if (!l || items.some(i => i.lift === l.id)) continue
+    const sets = seen < 4 && !s.main && !PLAN[plan].circuit ? Math.min(2, s.sets) : s.sets
+    items.push({ slot: s.key, main: s.main, lift: l.id, sets: Array.from({ length: sets }, () => ({})) })
+  }
+  return { plan, place: PLAN[plan].place, circuit: !!PLAN[plan].circuit, items }
+}
+/** What to do next. In a circuit you go round; otherwise you finish one lift first. */
+export function nextSet(w) {
+  if (w.circuit) { const n = Math.max(...w.items.map(i => i.sets.length)); for (let s = 0; s < n; s++) for (let i = 0; i < w.items.length; i++) if (w.items[i].sets[s] && !w.items[i].sets[s].ok) return [i, s] }
+  else for (let i = 0; i < w.items.length; i++) { const s = w.items[i].sets.findIndex(x => !x.ok); if (s >= 0) return [i, s] }
+  return null
+}
+export function restFor(w, i) {
+  if (w.circuit) return nextSet(w)?.[0] === 0 ? 75 : 15
+  const g = LIFT[w.items[i].lift].g
+  return ['squat', 'hinge'].includes(g) ? 180 : ['press', 'incline', 'row', 'pulldown', 'ohp', 'quads', 'glutes'].includes(g) ? 150 : 90
+}
+/** One new lift a week, from a coach, for a spot that is not a main lift. Starts after four workouts. */
+export function freshLift(ctx) {
+  const week = monday(ctx.today), row = ctx.fresh.find(f => f.week === week); if (row) return row
+  if (ctx.workouts.filter(w => w.done).length < 4) return null
+  const plans = (ctx.profile.gymDays >= 3 ? ['A', 'B', 'C'] : ['A', 'B']).concat(ctx.profile.homeDays ? ['arms'] : []), out = []
+  const used = new Set(plans.flatMap(p => slotsOf(p).map(s => liftFor(s, p, ctx)?.id))), old = new Set(ctx.fresh.map(f => f.lift))
+  const n = { 30: 4, 45: 5, 60: 6, 75: 7 }[ctx.profile.minutes || 60]
+  for (const p of plans) for (const s of slotsOf(p).slice(0, n)) if (!s.main) for (const l of choices(s.g, PLAN[p].place, ctx.profile, sorePlaces(ctx.pains, ctx.today)))
+    if (l.coach && !used.has(l.id) && !old.has(l.id)) out.push({ week, slot: s.key, lift: l.id, was: liftFor(s, p, ctx).id })
+  if (!out.length) return ctx.fresh.length > 6 ? freshLift({ ...ctx, fresh: [...ctx.fresh].sort((a, b) => a.week < b.week ? -1 : 1).slice(-6) }) : null
+  return { ...out[Math.floor(noon(week) / (7 * DAY)) * 7 % out.length], state: 'offer' }
+}
+
+/* ---------- food ---------- */
+export function targets(p) {
+  if (!p?.weight || !p.height || !p.age) return { kcal: 2600, p: 160, f: 80, c: 310 }
+  const kg = p.weight / 2.2046, cm = p.height * 2.54, bmr = 10 * kg + 6.25 * cm - 5 * p.age + (p.sex === 'female' ? -161 : 5)
+  const move = { desk: 1.35, mixed: 1.5, feet: 1.65 }[p.job || 'mixed'] + .02 * ((p.gymDays || 0) + (p.homeDays || 0))
+  const extra = { bulk: p.level === 'new' ? 350 : 250, cut: -400, both: 0 }[p.goal || 'bulk'], kcal = Math.round((bmr * move + extra + (p.kcalAdj || 0)) / 50) * 50
+  const pro = Math.round(Math.min(p.weight, p.height * 2.9) * .82 / 5) * 5, f = Math.round(kcal * .28 / 9 / 5) * 5
+  return { kcal, p: pro, f, c: Math.max(0, Math.round((kcal - pro * 4 - f * 9) / 4 / 5) * 5) }
+}
+export const sumFood = foods => foods.reduce((t, x) => ({ kcal: t.kcal + x.kcal, p: t.p + x.p, c: t.c + x.c, f: t.f + x.f, n: t.n + 1 }), { kcal: 0, p: 0, c: 0, f: 0, n: 0 })
+/** Reads lines like "Chicken bowl: 650 kcal, 45p 60c 22f". */
+export function readFood(text) {
+  const num = re => { const m = text.match(re); return m ? Math.round(+m[1].replace(/,/g, '')) : null }, N = '(\\d[\\d,]*(?:\\.\\d+)?)'
+  const label = w => num(new RegExp(`\\b${w}\\s*[:=]\\s*\\D{0,3}${N}`, 'i')), before = w => num(new RegExp(`${N}\\s*(?:g|grams)?\\s*(?:of\\s+)?${w}`, 'i'))
+  const kcal = label('(?:calories|kcals?|cals?)') ?? before('(?:kcals?|cals?|calories)\\b')
+  const g = (w, l) => label(w) ?? before(w + '\\b') ?? before(l + '\\b')
+  const p = g('protein', 'p'), c = g('(?:carbs?|carbohydrates?)', 'c'), f = g('fat', 'f'); if (kcal === null && p === null) return null
+  const name = text.split(/[:\n]|\s[-–—]\s|(?=\d[\d,]*\s*k?cal)/i)[0].trim().replace(/[*,_#]/g, '').slice(0, 60)
+  return { name: name || 'Meal', kcal: kcal ?? Math.round((p || 0) * 4 + (c || 0) * 4 + (f || 0) * 9), p: p || 0, c: c || 0, f: f || 0 }
+}
+export function trend(weights, today, days = 21) {
+  const w = weights.filter(x => between(x.d, today) <= days && x.d <= today).sort((a, b) => a.d < b.d ? -1 : 1)
+  if (w.length < 2) return null
+  const x = w.map(k => between(w[0].d, k.d)), y = w.map(k => k.w), mx = mean(x), my = mean(y), sxx = x.reduce((s, v) => s + (v - mx) ** 2, 0); if (!sxx) return null
+  const slope = x.reduce((s, v, i) => s + (v - mx) * (y[i] - my), 0) / sxx
+  return { week: slope * 7, pct: slope * 7 / my * 100, now: my + slope * (x.at(-1) - mx), n: w.length, span: x.at(-1) }
+}
+export function calorieChange(p, weights, today) {
+  const t = trend(weights, today); if (!t || t.n < 5 || t.span < 12 || (p.kcalAdjDay && between(p.kcalAdjDay, today) < 14)) return null
+  const [lo, hi] = { bulk: p.level === 'new' ? [.2, .7] : [.1, .5], cut: [-1, -.3], both: [-.3, .2] }[p.goal || 'bulk'], r = Math.abs(t.week).toFixed(1), dir = t.week >= 0 ? 'gaining' : 'losing'
+  if (t.pct < lo) return { add: 150, text: `You're ${dir} about ${r} lb a week, which is ${p.goal === 'cut' ? 'fast' : 'slow'} for your goal. Add 150 calories a day?` }
+  if (t.pct > hi) return { add: -150, text: `You're ${dir} about ${r} lb a week. ${p.goal === 'cut' ? 'That is slow for losing fat.' : 'Much of anything faster than this is fat.'} Take away 150 calories a day?` }
+  return null
+}
+export function ideas(p, need, hour, n = 3, skip = 0) {
+  const can = new Set(p.access?.length ? p.access : ['kitchen', 'store']), no = p.avoid || [], when = hour < 11 ? 'am' : hour < 21 ? 'day' : 'pm'
+  const list = IDEAS.filter(i => i.at.some(a => can.has(a)) && !i.has.some(h => no.includes(h)) && (!i.when || i.when.includes(when)))
+  const score = i => { let s = i.p / i.kcal * 100 * (need.p > 25 ? 2 : .6); s -= Math.abs(i.kcal - Math.max(150, Math.min(700, need.kcal))) / 60; if (need.f < 10) s -= i.f / 3; if (p.cook === 'quick') s -= i.min / 3; return s }
+  const sorted = list.sort((a, b) => score(b) - score(a)); return sorted.length ? Array.from({ length: Math.min(n, sorted.length) }, (_, k) => sorted[(skip + k) % sorted.length]) : []
+}
+
+/* ---------- daily check-in ---------- */
+export function checkin(d, ctx) {
+  const T = targets(ctx.profile), goal = ctx.profile.stepGoal || 8000, bulk = (ctx.profile.goal || 'bulk') !== 'cut', on = x => sumFood(ctx.foods.filter(f => f.d === x)), t = on(d)
+  const steps = ctx.steps.find(s => s.d === d)?.n, w = ctx.workouts.filter(x => x.done && x.d === d), week = Array.from({ length: 7 }, (_, i) => addDays(d, -i)), fed = week.map(on).filter(x => x.kcal > 800)
+  const trained = ctx.workouts.filter(x => x.done && x.d >= addDays(d, -6) && x.d <= d).length, want = (ctx.profile.gymDays || 2) + (ctx.profile.homeDays || 0), good = [], bad = [], next = []
+  if (!t.n && steps == null && !w.length) return { empty: true, head: 'Nothing logged yet', good, bad, next: [] }
+  const k = Math.round
+  if (w.length) good.push(`You trained: ${w.map(x => planName(x.plan)).join(' and ')}.`)
+  if (steps != null) steps >= goal ? good.push(`${steps.toLocaleString()} steps, past your goal.`) : steps < goal * .6 ? bad.push(`Low activity: ${steps.toLocaleString()} steps.`) : 0
+  if (t.n) {
+    if (t.p >= T.p * .9) good.push(`Protein is on target at ${k(t.p)} g.`); else bad.push(`Protein is ${k(T.p - t.p)} g short.`)
+    if (t.kcal > 800 && t.f * 9 / t.kcal > .4) bad.push(`Fat was high: ${k(t.f * 9 / t.kcal * 100)}% of your calories.`)
+    if (t.kcal > T.kcal * 1.15) bad.push(`You ate ${k(t.kcal - T.kcal)} calories over your target.`)
+    else if (t.kcal < T.kcal * .8) bad.push(bulk ? `You are ${k(T.kcal - t.kcal)} calories short, and you need them to grow.` : `You are ${k(T.kcal - t.kcal)} calories under. That is a bigger cut than planned.`)
+    else good.push('Calories are close to target.')
+  }
+  const lowSteps = steps != null && steps < goal * .6, fatty = t.kcal > 800 && t.f * 9 / t.kcal > .4
+  if (lowSteps) next.push('Take a 20-minute walk tomorrow. That is roughly 2,000 steps.')
+  if (t.n && t.p < T.p * .9) next.push(`Get ${k(T.p / 4 / 5) * 5} g of protein at breakfast so you aren't chasing it at night.`)
+  if (fatty) next.push('Pick a leaner protein tomorrow, like chicken, tuna or Greek yogurt, and add rice or fruit.')
+  if (t.n && t.kcal < T.kcal * .8 && bulk) next.push('Add one easy snack tomorrow. A shake with milk, a banana and peanut butter is about 500 calories.')
+  if (t.kcal > T.kcal * 1.15) next.push(bulk ? "Eat your normal target tomorrow. Don't skip meals to make up for it." : 'Go back to your normal target tomorrow. No need to starve.')
+  if (!w.length && trained < want) next.push(trained ? `You have trained ${trained} of ${want} times this week. A short home session counts.` : 'No training in the last 7 days. A 20-minute home session gets you going again.')
+  if (w.length && next.length < 2) next.push('Rest the muscles you trained today, and sleep 7 hours or more.')
+  const avg = fed.length >= 3 ? { kcal: k(mean(fed.map(x => x.kcal))), p: k(mean(fed.map(x => x.p))), n: fed.length } : null
+  const weekOk = avg && avg.p >= T.p * .85 && Math.abs(avg.kcal - T.kcal) < T.kcal * .12
+  const head = !bad.length ? 'Good day' : bad.length === 1 ? 'Mostly on track' : weekOk ? 'Off day, good week' : lowSteps && fatty ? 'Low activity and high fat' : 'Off track today'
+  return { head, good, bad, next: next.slice(0, 3), avg, T, need: { kcal: T.kcal - t.kcal, p: T.p - t.p, f: T.f - t.f }, weekOk }
+}
+
+/* ---------- supplements and peptides ---------- */
+/** The four weeks before starting against the time since. Strength is the average change per week on lifts done at least twice. */
+export function compare(s, ctx) {
+  const end = s.end && s.end < ctx.today ? s.end : ctx.today, span = between(s.start, end) + 1
+  const part = (from, to) => {
+    const weeks = Math.max(1, between(from, to) + 1) / 7, ws = ctx.workouts.filter(w => w.done && w.d >= from && w.d <= to), rates = []
+    for (const l of LIFTS) { if (!WEIGHTED.has(l.unit)) continue; const h = history(ws, l.id); if (h.length < 2) continue; const a = h[0], b = h.at(-1), wk = between(a.d, b.d) / 7; if (wk >= .9) rates.push((best(b.sets) / best(a.sets) - 1) * 100 / wk) }
+    const wt = ctx.weights.filter(x => x.d >= from && x.d <= to), f = [...new Set(ctx.foods.filter(x => x.d >= from && x.d <= to).map(x => x.d))].map(d => sumFood(ctx.foods.filter(x => x.d === d))).filter(x => x.kcal > 800)
+    const st = ctx.steps.filter(x => x.d >= from && x.d <= to)
+    return { workouts: between(from, to) >= 6 ? ws.length / weeks : null, strength: rates.length ? mean(rates) : null, lifts: rates.length, weight: wt.length ? mean(wt.map(x => x.w)) : null, kcal: f.length ? mean(f.map(x => x.kcal)) : null, p: f.length ? mean(f.map(x => x.p)) : null, steps: st.length ? mean(st.map(x => x.n)) : null }
+  }
+  return { before: part(addDays(s.start, -28), addDays(s.start, -1)), during: part(s.start, end), days: span, early: span < 21 }
+}
