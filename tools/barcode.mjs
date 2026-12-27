@@ -1,6 +1,6 @@
 // Draws a UPC barcode, tilts and blurs it, and checks the reader gets the number back.
 import { execFileSync } from 'node:child_process'; import { readFileSync } from 'node:fs'; import { readBarcodes, prepareZXingModule } from 'zxing-wasm/reader'
-prepareZXingModule({ overrides: { wasmBinary: readFileSync('site/zxing_reader.wasm').buffer } })
+prepareZXingModule({ overrides: { wasmBinary: readFileSync('docs/zxing_reader.wasm').buffer } })
 const f = process.argv[2] + '/bar.png'
 execFileSync('python3', ['-I', '-c', `
 from PIL import Image, ImageDraw, ImageFilter
