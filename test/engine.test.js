@@ -23,7 +23,17 @@ test('a 30 lb curl moves the bench guess', () => {
   assert.ok(a > b && a > 150 && a < 230, String(a))
 })
 test('first weights are sane for a 185 lb man', () => { for (const l of LIFTS.filter(l => l.r)) { const s = E.suggest(l.id, C({ place: 'gym' })); assert.ok(s.w >= 0 && s.r >= l.lo && s.r <= l.hi, l.id + JSON.stringify(s)) } const b = E.suggest('barbell-bench-press', C()); assert.ok(b.w >= 85 && b.w <= 125, String(b.w)) })
-test('gym days alternate and home days alternate', () => { assert.equal(E.nextGym([], P), 'A'); assert.equal(E.nextGym([W('2026-12-20', 'A')], P), 'B'); assert.equal(E.nextHome([W('2026-12-20', 'arms')], P), 'circuit') })
+test('gym days follow what the week is missing', () => { assert.equal(E.nextGym(C()), 'A'); const full = k => W('2026-12-26', k, ...E.base(k, C()).items.map(i => [i.lift, [100, 8], [100, 8], [100, 8]])); assert.equal(E.nextGym(C({ workouts: [full('A')] })), 'B'); assert.equal(E.nextGym(C({ workouts: [full('B')] })), 'A'); assert.equal(E.nextHome([W('2026-12-20', 'arms')], P), 'circuit') })
+test('a gym day done at home counts, so nothing waits in line', () => { const h = W('2026-12-27', 'HA', ...E.session('HA', C()).items.map(i => [i.lift, [35, 10], [35, 10], [35, 10]])); assert.equal(E.nextGym(C({ workouts: [h] })), 'B') })
+test('arms at home yesterday come out of the gym day, and something behind goes in', () => {
+  const arms = W('2026-12-27', 'arms', ...E.session('arms', C()).items.map(i => [i.lift, [25, 12], [25, 12], [25, 12]])), hit = new Set(arms.items.map(i => E.LIFT[i.lift].m[0][0]))
+  for (const k of ['A', 'B', 'C']) {
+    const c = C({ workouts: [arms] }), s = E.session(k, c), b = E.base(k, c); assert.ok(s.out.length, k); assert.equal(s.items.length, b.items.length, k); assert.equal(new Set(s.items.map(i => i.lift)).size, s.items.length)
+    s.items.filter(i => !i.main).forEach(i => assert.ok(!hit.has(E.LIFT[i.lift].m[0][0]), k + ' still has ' + i.lift)); b.items.filter(i => i.main).forEach(m => assert.ok(s.items.some(i => i.lift === m.lift), 'main lift kept'))
+    assert.deepEqual(E.session(k, { ...c, usual: true }).items, b.items)
+  }
+  assert.equal(E.session('A', C({ workouts: [{ ...arms, d: '2026-12-20' }] })).out, undefined)
+})
 test('circuits go round', () => { const s = E.session('circuit', C()); s.items[0].sets[0].ok = 1; assert.deepEqual(E.nextSet(s), [1, 0]) })
 test('sore lifts are left out for two weeks', () => { const s = E.session('A', C({ pains: [{ d: '2026-12-20', lift: 'barbell-bench-press' }] })); assert.ok(!s.items.some(i => i.lift === 'barbell-bench-press')); assert.ok(E.session('A', C({ pains: [{ d: '2026-12-01', lift: 'barbell-bench-press' }] })).items.some(i => i.lift === 'barbell-bench-press')) })
 test('one new lift a week, only after four workouts, never a main lift, never repeated', () => {
@@ -47,7 +57,7 @@ test('supplement view compares before and during', () => { const b = 'barbell-be
 test('food numbers match their calories', () => { for (const x of [...COMMON, ...IDEAS]) if (!/beer|wine/i.test(x.name)) assert.ok(Math.abs(x.p * 4 + x.c * 4 + x.f * 9 - x.kcal) <= Math.max(25, x.kcal * .13), `${x.name} ${x.kcal} vs ${x.p * 4 + x.c * 4 + x.f * 9}`) })
 test('home version covers the gym day with weights he owns, and the gym day stays next', () => {
   for (const k of ['HA', 'HB', 'HC']) { const s = E.session(k, C()); assert.ok(s.items.length >= 5, k); assert.equal(new Set(s.items.map(i => i.lift)).size, s.items.length); s.items.forEach(i => assert.ok(E.doable(E.LIFT[i.lift], 'home', P), i.lift)) }
-  assert.equal(E.today(C(), true).plan, 'HA'); assert.equal(E.nextGym([W('2026-12-27', 'HA')], P), 'A'); assert.equal(E.planName('HA'), 'Gym A at home')
+  assert.equal(E.today(C(), true).plan, 'HA'); assert.equal(E.planName('HA'), 'Gym A at home')
 })
 test('the gym is assumed, with a day between gym days', () => {
   assert.deepEqual([E.today(C()).kind, E.today(C()).plan], ['gym', 'A'])

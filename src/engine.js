@@ -142,9 +142,31 @@ export function choices(g, place, profile, sore) {
   return place === 'home' ? c.sort((a, b) => (a.unit === 'bw') - (b.unit === 'bw')) : c
 }
 export const sorePlaces = (pains, today) => pains.filter(p => between(p.d, today) < 14).map(p => p.lift)
-export function nextGym(workouts, profile) {
-  const order = (profile.gymDays || 2) >= 3 ? ['A', 'B', 'C'] : ['A', 'B'], last = workouts.filter(w => w.done && order.includes(w.plan)).sort(byDate).at(-1)
-  return order[last ? (order.indexOf(last.plan) + 1) % order.length : 0]
+const GYM = ['A', 'B', 'C'], direct = (w, n = {}) => { for (const x of w.items) { const m = LIFT[x.lift] && main(LIFT[x.lift]); if (m) n[m] = (n[m] || 0) + x.sets.filter(s => s.ok).length } return n }
+const main = l => { const m = l.m[0][0]; return FOLD[m] || m }
+const pretend = (s, d) => ({ d, plan: s.plan, place: s.place, done: true, start: 9e15, items: s.items.map(i => ({ lift: i.lift, sets: i.sets.map(() => ({ ok: 1 })) })) })
+/** The gym day that does the most for what the last seven days left out. Nothing waits in line. */
+export function nextGym(ctx) {
+  const order = (ctx.profile.gymDays || 2) >= 3 ? GYM : ['A', 'B'], done = ctx.workouts.filter(w => w.done); if (!done.length) return 'A'
+  const v = volume(done, addDays(ctx.today, -6), ctx.today), tired = {}, last = k => done.filter(w => w.plan === k).map(w => w.d).sort().at(-1) || ''
+  for (const w of done) if (between(w.d, ctx.today) <= 4 && w.d <= ctx.today) direct(w, tired) // still recovering, so worth less today
+  const prev = done.filter(w => (GYM.includes(w.plan) || isHomeGym(w.plan)) && between(w.d, ctx.today) <= 7).sort(byDate).at(-1)?.plan.at(-1) // never the same one twice running
+  const all = order.filter(k => k !== prev).map(k => { const add = volume([pretend(base(k, ctx), ctx.today)], ctx.today, ctx.today); return { k, gain: MUSCLES.reduce((t, m) => t + Math.min(add[m], Math.max(0, GOAL[m] - v[m])) / GOAL[m] * (tired[m] >= 2 ? .3 : 1), 0) } }), top = Math.max(...all.map(x => x.gain))
+  return all.filter(x => x.gain >= top * .93).sort((a, b) => last(a.k) < last(b.k) ? -1 : last(a.k) > last(b.k) ? 1 : 0)[0].k
+}
+/** Fits a gym day to the week: extras that were just trained at home, or are already covered, make room for what is behind. */
+function adapt(s, ctx) {
+  const done = ctx.workouts.filter(w => w.done), v = volume(done, addDays(ctx.today, -6), ctx.today), home = {}, sore = sorePlaces(ctx.pains, ctx.today)
+  for (const w of done) if (!GYM.includes(w.plan) && between(w.d, ctx.today) <= 3 && w.d <= ctx.today) direct(w, home)
+  if (home['Front Delts']) home['Side Delts'] = (home['Side Delts'] || 0) + home['Front Delts'] // pressing at home is shoulder work
+  const fresh = m => (home[m] || 0) >= 2, out = s.items.filter(i => !i.main && (fresh(main(LIFT[i.lift])) || v[main(LIFT[i.lift])] >= GOAL[main(LIFT[i.lift])])); if (!out.length) return s
+  const items = s.items.filter(i => !out.includes(i)), added = []
+  for (const x of out) {
+    const now = volume([pretend({ items }, ctx.today)], ctx.today, ctx.today), need = m => 1 - (v[m] + now[m]) / GOAL[m]
+    const best = 'hams glutes quads pulldown row fly incline calves sidedelt reardelt biceps triceps abs'.split(' ').filter(g => !items.some(i => LIFT[i.lift].g === g)).flatMap(g => choices(g, 'gym', ctx.profile, sore).slice(0, 1)).filter(l => !fresh(main(l)) && !out.some(o => o.lift === l.id) && need(main(l)) > .3).sort((a, b) => need(main(b)) - need(main(a)))[0]
+    if (best) { items.push({ slot: null, lift: best.id, sets: empty(x.sets.length) }); added.push(best.id) }
+  }
+  return { ...s, items, out: out.map(i => i.lift), added, home: out.some(i => fresh(main(LIFT[i.lift]))) }
 }
 export function nextHome(workouts, profile) {
   if (!(profile.home || []).includes('kb')) return 'arms'
@@ -179,7 +201,9 @@ function mine(plan, ctx) {
   }
   return { plan, place, circuit, items }
 }
-export function session(plan, ctx) {
+/** A workout for today. `ctx.usual` turns the weekly adjusting off. */
+export function session(plan, ctx) { const s = base(plan, ctx); return GYM.includes(plan) && !ctx.usual ? adapt(s, ctx) : s }
+export function base(plan, ctx) {
   if (ctx.prefs.plans?.[plan]) return mine(plan, ctx)
   if (isHomeGym(plan)) return atHome(plan, ctx)
   const count = { 30: 4, 45: 5, 60: 6, 75: 7 }[ctx.profile.minutes || 60] || 6, seen = ctx.workouts.filter(w => w.done).length, items = []
@@ -207,15 +231,14 @@ export function minutes(s) {
   if (s.circuit) { const n = s.items.reduce((t, i) => t + i.sets.length, 0), rounds = Math.max(0, ...s.items.map(i => i.sets.length)); return Math.round((n * 55 + rounds * 60) / 60) }
   return Math.round(s.items.reduce((t, x, i) => t + 60 + x.sets.length * (45 + restFor(s, i) * .8), 0) / 60)
 }
-const GYM = ['A', 'B', 'C']
 /** The next seven days: gym days spaced out, short home days in between. */
 export function week(ctx) {
   const p = ctx.profile, done = ctx.workouts.filter(w => w.done), gym = done.filter(w => GYM.includes(w.plan) || isHomeGym(w.plan)).sort(byDate).at(-1), gap = Math.max(2, Math.round(7 / (p.gymDays || 2)))
-  const order = (p.gymDays || 2) >= 3 ? GYM : ['A', 'B'], out = []; let last = gym ? between(gym.d, ctx.today) : 99, k = order.indexOf(nextGym(ctx.workouts, p)), home = p.homeDays ?? 2, was = done.some(w => w.d === addDays(ctx.today, -1) && !GYM.includes(w.plan))
+  const out = []; let last = gym ? between(gym.d, ctx.today) : 99, sim = ctx, home = p.homeDays ?? 2, was = done.some(w => w.d === addDays(ctx.today, -1) && !GYM.includes(w.plan))
   for (let i = 0; i < 7; i++) {
     const d = addDays(ctx.today, i), did = i === 0 && done.filter(w => w.d === d).at(-1)
     if (did) { out.push({ d, kind: GYM.includes(did.plan) ? 'gym' : 'home', plan: did.plan, done: true }); was = !GYM.includes(did.plan) }
-    else if (last >= (i ? gap : 2)) { out.push({ d, kind: 'gym', plan: order[k++ % order.length] }); last = 0; was = false }
+    else if (last >= (i ? gap : 2)) { const plan = nextGym({ ...sim, today: d }); out.push({ d, kind: 'gym', plan }); sim = { ...sim, workouts: [...sim.workouts, pretend(session(plan, { ...sim, today: d }), d)] }; last = 0; was = false }
     else if (home > 0 && !was) { out.push({ d, kind: 'home' }); home--; was = true }
     else { out.push({ d, kind: 'rest' }); was = false }
     last++
@@ -224,10 +247,12 @@ export function week(ctx) {
 }
 /** What to do today, and why. The gym is assumed unless the person says they are at home. */
 export function today(ctx, home) {
-  const w = week(ctx)[0], next = nextGym(ctx.workouts, ctx.profile), past = ctx.workouts.filter(w => w.done && GYM.includes(w.plan)).sort(byDate).at(-1), ago = past ? between(past.d, ctx.today) : null
-  if (w.done) return { kind: 'done', plan: w.plan, next }
-  if (home) return w.kind === 'gym' ? { kind: 'home', plan: 'H' + next, next, why: `The same muscles as ${planName(next)}, using what you have. ${planName(next)} stays next for the gym.` } : { kind: 'home', plan: nextHome(ctx.workouts, ctx.profile), next, why: `You trained yesterday, so this one is short and leaves you fresh for ${planName(next)}.` }
-  return { kind: w.kind === 'gym' ? 'gym' : 'rest', plan: next, next, why: w.kind !== 'gym' ? `You trained hard yesterday. ${planName(next)} will go better tomorrow.` : ago == null ? 'Your first one. Start light and learn the lifts.' : ago === 2 ? 'You have had a day to recover, so you are ready.' : `It has been ${ago} days since your last gym day.` }
+  const days = week(ctx), w = days[0], gym = days.find(x => x.kind === 'gym' && !x.done), next = gym?.plan || nextGym(ctx), on = gym?.d || addDays(ctx.today, 2)
+  const past = ctx.workouts.filter(w => w.done && GYM.includes(w.plan)).sort(byDate).at(-1), ago = past ? between(past.d, ctx.today) : null
+  if (w.done) return { kind: 'done', plan: w.plan, next, on }
+  if (home) return w.kind === 'gym' ? { kind: 'home', plan: 'H' + next, next, on, why: 'Built from what your week still needs, with what you have at home. Your next gym day will change to match.' } : { kind: 'home', plan: nextHome(ctx.workouts, ctx.profile), next, on, why: 'You trained yesterday, so this one is short. Your next gym day will change to match.' }
+  if (w.kind !== 'gym') return { kind: 'rest', plan: next, next, on, why: 'You trained hard yesterday, so today is for recovering.' }
+  return { kind: 'gym', plan: next, next, on, why: ago == null ? 'Your first gym day here. Start light and learn the lifts.' : `Picked to cover what your last 7 days left out.` }
 }
 /** How much of the weekly muscle goal is covered, 0 to 1. */
 export const covered = v => MUSCLES.reduce((t, m) => t + Math.min(1, v[m] / GOAL[m]), 0) / MUSCLES.length
