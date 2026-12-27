@@ -13,7 +13,7 @@ const { chromium, devices } = require('playwright'), O = process.argv[2], errs =
     for (let i = 40; i >= 1; i--) { put('steps', 'steps-' + day(i), { d: day(i), n: 5000 + i * 97 }); put('food', 'f' + i, { d: day(i), meal: 2, name: 'Day total', kcal: 2900 + i * 5, p: 150, c: 350, f: 90, t: i }) }
     put('supp', 's1', { name: 'BPC-157', type: 'peptide', dose: 'As prescribed', start: day(28), end: null }); await new Promise(r => tx.oncomplete = r)
   })
-  await p.reload(); await p.waitForSelector('.where'); const shot = async n => { await p.waitForTimeout(300); await p.screenshot({ path: `${O}/${n}.png` }) }
+  await p.reload(); await p.click('dialog .go'); const shot = async n => { await p.waitForTimeout(300); await p.screenshot({ path: `${O}/${n}.png` }) }
   await shot('h1'); await p.click('[data-a="tab:stats"]'); await p.waitForTimeout(3500); await shot('h2'); await p.locator('svg[data-chart=lift]').scrollIntoViewIfNeeded(); await p.selectOption('#liftsel', 'barbell-bench-press'); await p.locator('svg[data-chart=lift]').hover({ position: { x: 100, y: 60 } }); await shot('h3')
   await p.evaluate(() => document.querySelector('main').scrollBy(0, 480)); await shot('h4'); await p.click('[data-a="supp:s1"]'); await shot('h5'); await p.click('dialog .x')
   await p.click('[data-a="tab:train"]'); await p.click('[data-a="preview:A"]'); await p.click('dialog .go'); await p.waitForTimeout(2500); await p.click('.two [data-a^="show:"]'); await p.waitForTimeout(3000); await p.click('#bad button'); await p.waitForTimeout(1500); await shot('h6')
