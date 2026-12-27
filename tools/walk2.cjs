@@ -4,7 +4,7 @@ const { chromium, devices } = require('playwright'), O = process.argv[2], errs =
   const b = await chromium.launch({ args: ['--use-gl=swiftshader', '--enable-unsafe-swiftshader'] })
   const c = await b.newContext({ ...devices['iPhone 13'], deviceScaleFactor: 1, colorScheme: 'dark', timezoneId: 'America/New_York' })
   const p = await c.newPage(); p.setDefaultTimeout(8000); p.on('pageerror', e => errs.push(e.message)); p.on('console', m => m.type() === 'error' && errs.push(m.text()))
-  await p.goto('http://127.0.0.1:4190/'); await p.waitForSelector('form')
+  await p.goto(process.env.U || 'http://127.0.0.1:4190/'); await p.waitForSelector('form')
   await p.evaluate(async () => {
     const db = await new Promise(r => { const o = indexedDB.open('next-set', 1); o.onsuccess = () => r(o.result) }), day = n => { const d = new Date(); d.setDate(d.getDate() - n); return new Date(d - d.getTimezoneOffset() * 6e4).toISOString().slice(0, 10) }, tx = db.transaction('rows', 'readwrite'), put = (kind, id, data) => tx.objectStore('rows').put({ id, kind, data, deleted: false, updated_at: new Date().toISOString(), dirty: 1 })
     put('profile', 'profile', { goal: 'bulk', level: 'some', sex: 'male', height: 71, weight: 185, age: 35, job: 'desk', gymDays: 2, homeDays: 2, minutes: 60, home: ['kb'], homeWeights: [25, 35, 50], hurts: [], known: { 'dumbbell-curl': { w: 30, r: 10 } }, access: ['kitchen', 'store'], avoid: [], cook: 'quick', stepGoal: 8000 })

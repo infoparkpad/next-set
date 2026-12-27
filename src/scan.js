@@ -1,5 +1,5 @@
 import { readBarcodes, prepareZXingModule } from 'zxing-wasm/reader'
-prepareZXingModule({ overrides: { locateFile: f => f.endsWith('.wasm') ? '/zxing_reader.wasm' : f } })
+prepareZXingModule({ overrides: { locateFile: f => f.endsWith('.wasm') ? new URL('zxing_reader.wasm', document.baseURI).href : f } })
 const read = async img => (await readBarcodes(img, { formats: ['EAN13', 'EAN8', 'UPCA', 'UPCE'], tryHarder: true, maxNumberOfSymbols: 1 })).find(r => r.isValid)?.text
 /** Shows the camera in `video` and calls `found` once. Returns a function that stops it. */
 export async function scan(video, found) {

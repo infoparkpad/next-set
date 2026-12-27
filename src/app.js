@@ -34,7 +34,7 @@ async function mount() {
   if (!canvas) { canvas = document.createElement('canvas'); canvas.setAttribute('aria-label', '3D demonstration. Drag to turn it.') }
   if (canvas.parentNode !== host) host.append(canvas)
   try {
-    if (!player) { const { ExercisePlayer } = await import('./player/index.ts'); player ||= new ExercisePlayer(canvas, { data: '/3d', onMuscle: m => { if (stageNow()?.dataset.stage === 'body-map') { ui.muscle = m; const t = $('#musc'); if (t) t.innerHTML = muscleLine() } } }) }
+    if (!player) { const { ExercisePlayer } = await import('./player/index.ts'); player ||= new ExercisePlayer(canvas, { data: new URL('3d', document.baseURI).href, onMuscle: m => { if (stageNow()?.dataset.stage === 'body-map') { ui.muscle = m; const t = $('#musc'); if (t) t.innerHTML = muscleLine() } } }) }
     const sex = profile()?.sex || 'male', key = [id, sex, op].join()
     if (key !== shown) { shown = key; canvas.style.opacity = 0; const lift = E.LIFT[id]; if (!await player.load(id, sex, op ? JSON.parse(op) : lift.m.map(m => m[1]))) return; canvas.style.opacity = 1; host.querySelector('p')?.remove() } else host.querySelector('p')?.remove()
     const now = stageNow(); if (now !== host) return
@@ -223,7 +223,7 @@ function settings() {
   open(`<h2>Settings</h2><h3>Your targets</h3><p>${n0(T.kcal)} calories, ${T.p} g protein, ${T.c} g carbs, ${T.f} g fat.</p><button class="wide" data-a="requiz">Change my answers</button>
   <h2 style="margin-top:28px">Backup</h2>${u ? `<p>Signed in as ${esc(u.email)}. ${S.status.state === 'error' ? S.status.error : S.waiting() ? `${S.waiting()} changes waiting to be sent.` : 'Everything is backed up.'}</p><button class="wide" data-a="signout">Sign out</button>` : `<p>Everything is only on this phone right now. Make an account so you can't lose it.</p><button class="go wide" data-a="account">Turn on backup</button>`}
   <h2 style="margin-top:28px">Steps from your iPhone</h2>${u ? '<p>A Shortcut can send your steps here on its own.</p><button class="wide" data-a="stepsetup">Set it up</button>' : '<p>Turn on backup first, then your phone can send steps on its own.</p>'}
-  <h2 style="margin-top:28px">Your data</h2><button class="wide" data-a="export">Download a copy</button><p style="margin-top:20px"><small>General fitness information, not medical advice. 3D exercises by talktofit-3d-exercises and gym3d. <a href="/licenses.txt" style="color:var(--act)">Licenses</a>. Food data from Open Food Facts.</small></p>`)
+  <h2 style="margin-top:28px">Your data</h2><button class="wide" data-a="export">Download a copy</button><p style="margin-top:20px"><small>General fitness information, not medical advice. 3D exercises by talktofit-3d-exercises and gym3d. <a href="licenses.txt" style="color:var(--act)">Licenses</a>. Food data from Open Food Facts.</small></p>`)
 }
 const account = (msg = '') => open(`<h2>Backup account</h2>${msg ? `<p>${msg}</p>` : ''}<form data-f="account">${field('Email', 'email', '', 'type="email" required autocomplete="email"')}${field('Password', 'pass', '', 'type="password" required minlength="10" autocomplete="current-password"', 'At least 10 characters')}<p id="amsg" class="warn" role="alert"></p><div class="two"><button class="go" value="in">Sign in</button><button value="up">Make account</button></div></form>`)
 async function stepSetup() {
@@ -309,7 +309,7 @@ document.addEventListener('submit', async e => {
   if (k === 'suppnote') { if (v('text')) S.put('suppnote', S.uid(), { supp: v('supp'), d: TODAY(), t: Date.now(), text: v('text') }); return suppSheet(v('supp')) }
   if (k === 'account') {
     const up = e.submitter?.value === 'up', msg = $('#amsg'), cred = { email: v('email'), password: f.elements.pass.value }; msg.textContent = 'One moment…'
-    const { data, error } = up ? await S.sb.auth.signUp({ ...cred, options: { emailRedirectTo: location.origin } }) : await S.sb.auth.signInWithPassword(cred)
+    const { data, error } = up ? await S.sb.auth.signUp({ ...cred, options: { emailRedirectTo: location.origin + location.pathname } }) : await S.sb.auth.signInWithPassword(cred)
     if (error) return void (msg.textContent = /not confirmed/i.test(error.message) ? 'Open the link in the email we sent first, then sign in.' : /invalid login/i.test(error.message) ? 'That email and password do not match.' : error.message)
     if (up && !data.session) return account('Check your email and tap the link in it. If the page it opens shows an error, that is fine. Come back here and sign in.')
     await S.sync(); if (profile()) ui.draft = null; toast('Backup is on')
@@ -319,4 +319,4 @@ document.addEventListener('submit', async e => {
 let day0 = TODAY(); document.addEventListener('visibilitychange', () => { if (!document.hidden && TODAY() !== day0) { day0 = ui.foodDay = TODAY(); render() } })
 const typing = () => /INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName)
 await S.open(() => { if (!typing() && !(ui.draft && Object.keys(ui.draft).length)) { if (profile() && ui.draft) ui.draft = null; render() } })
-render(); if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js')
+render(); if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js')

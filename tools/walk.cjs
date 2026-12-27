@@ -6,7 +6,7 @@ const { chromium, devices } = require('playwright'), O = process.argv[2]; const 
   const shot = async n => { await p.waitForTimeout(250); const w = await p.evaluate(() => document.documentElement.scrollWidth > innerWidth || document.querySelector('main').scrollWidth > document.querySelector('main').clientWidth); if (w) errs.push('sideways scroll on ' + n); await p.screenshot({ path: `${O}/${n}.png` }) }
   const tap = s => p.click(s), txt = t => p.click(`text="${t}"`), next = () => p.click('form button.go')
   await p.clock.install({ time: new Date('2026-12-28T19:30:00-05:00') })
-  await p.goto('http://127.0.0.1:4190/'); await p.waitForSelector('form'); await shot('q1'); await next()
+  await p.goto(process.env.U || 'http://127.0.0.1:4190/'); await p.waitForSelector('form'); await shot('q1'); await next()
   for (const [k, v] of [['ft', 5], ['in', 11], ['weight', 185], ['age', 35]]) await p.fill(`[name=${k}]`, String(v)); await shot('q2'); await next(); await shot('q3'); await next()
   await p.fill('[name=homeWeights]', '25, 35, 50'); await shot('q4'); await next(); await p.fill('[name="kw-dumbbell-curl"]', '30'); await p.fill('[name="kr-dumbbell-curl"]', '10'); await shot('q5'); await next(); await shot('q6'); await next()
   await p.waitForSelector('.where'); await shot('today0')

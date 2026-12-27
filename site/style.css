@@ -1,5 +1,5 @@
-@font-face{font-family:Barlow;src:url(/fonts/barlow-condensed-latin-600-normal.woff2) format('woff2');font-weight:600;font-display:swap}
-@font-face{font-family:Barlow;src:url(/fonts/barlow-condensed-latin-700-normal.woff2) format('woff2');font-weight:700;font-display:swap}
+@font-face{font-family:Barlow;src:url(fonts/barlow-condensed-latin-600-normal.woff2) format('woff2');font-weight:600;font-display:swap}
+@font-face{font-family:Barlow;src:url(fonts/barlow-condensed-latin-700-normal.woff2) format('woff2');font-weight:700;font-display:swap}
 :root{color-scheme:light dark;--bg:light-dark(#f3f4f6,#111317);--card:light-dark(#fff,#1b1e24);--ink:light-dark(#15181e,#f1f3f6);--mute:light-dark(#5a6170,#a3aab8);--line:light-dark(#dde0e6,#2e323b);--act:light-dark(#2354d1,#8eaeff);--on:light-dark(#fff,#0d1426);--red:light-dark(#b3261e,#ff9086);--good:light-dark(#1b7a43,#6fd598);--big:Barlow,'Arial Narrow',system-ui,sans-serif}
 *{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}[hidden]{display:none!important}
 html,body{height:100%;margin:0}body{background:var(--bg);color:var(--ink);font:16px/1.45 system-ui,sans-serif;display:flex;flex-direction:column;height:100dvh;overflow:hidden}
