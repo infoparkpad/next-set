@@ -74,3 +74,14 @@ test('a changed plan is kept, and sore lifts are still replaced', () => {
   const s = E.session('A', C({ prefs: { plans } })); assert.deepEqual(s.items.map(i => [i.lift, i.sets.length]), [['lat-pulldown', 5], ['barbell-bench-press', 4]])
   const o = E.session('A', C({ prefs: { plans }, pains: [{ d: today, lift: 'barbell-bench-press' }] })); assert.equal(o.items.length, 2); assert.notEqual(o.items[1].lift, 'barbell-bench-press')
 })
+test('less time cuts the extras first and fits', () => { for (const k of ['A', 'B', 'C', 'HA', 'circuit']) for (const time of [20, 30, 45]) { const s = E.session(k, C({ time })); assert.ok(s.items.length >= 2); if (time >= 30) assert.ok(E.minutes(s) <= time + 3, `${k} ${time} ${E.minutes(s)}`) } const s = E.session('A', C({ time: 30 })), b = E.session('A', C()); assert.ok(s.cut.length); assert.ok(b.items.filter(i => i.main).slice(0, 2).every(m => s.items.some(i => i.lift === m.lift))) })
+test('a run down day is lighter and does not hurt progress', () => {
+  const w = [W('2026-12-24', 'A', ['barbell-bench-press', [135, 8], [135, 8]])], n = E.suggest('barbell-bench-press', C({ workouts: w })), l = E.suggest('barbell-bench-press', C({ workouts: w, feel: 'low' })); assert.ok(l.w < n.w); assert.ok(E.session('A', C({ feel: 'low' })).light)
+  assert.equal(E.suggest('barbell-bench-press', C({ workouts: [...w, { ...W('2026-12-26', 'A', ['barbell-bench-press', [115, 5]]), light: true }] })).w, n.w)
+})
+test('three flat weeks on a lift changes the plan, once', () => {
+  const b = (d, x, r) => W(d, 'A', ['barbell-bench-press', [x, r], [x, r]]), flat = [b('2026-12-01', 150, 6), b('2026-12-08', 150, 6), b('2026-12-15', 150, 6), b('2026-12-24', 150, 6)], s = E.suggest('barbell-bench-press', C({ workouts: flat }))
+  assert.ok(s.stuck && s.w < 150 && s.r === 8); assert.ok(!E.suggest('barbell-bench-press', C({ workouts: [...flat, b('2026-12-27', s.w, 8)] })).stuck); assert.ok(!E.suggest('barbell-bench-press', C({ workouts: [b('2026-12-01', 135, 6), b('2026-12-08', 140, 6), b('2026-12-15', 145, 6), b('2026-12-24', 150, 6)] })).stuck)
+})
+test('warm ups climb and stay under the working weight', () => { for (const w of [75, 95, 135, 225, 315]) { const u = E.warmup(E.LIFT['barbell-bench-press'], w).map(x => x[0]); assert.ok(u.length && u.every((x, i) => x < w && (!i || x > u[i - 1])), w + ':' + u) } })
+test('more time adds a lift', () => assert.equal(E.session('A', C({ time: 75 })).items.length, E.session('A', C()).items.length + 1))

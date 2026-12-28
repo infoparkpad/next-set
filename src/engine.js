@@ -57,8 +57,25 @@ export function fit(lift, w, home) {
   const s = { bar: 5, ezbar: 5, db: 5, db1: 5, cable: 2.5, stack: 5, plate: 5, kb: 5 }[lift.unit] || 5
   return Math.max({ bar: 45, ezbar: 20, db: 5, db1: 5, kb: 10, plate: 0, stack: 5, cable: 2.5 }[lift.unit] ?? 0, Math.floor(w / s + 1e-6) * s)
 }
+/** The weight to use now. On a run-down day everything is about 10% lighter, and that day never counts against progress. */
 export function suggest(id, ctx) {
-  const lift = LIFT[id], home = ctx.place === 'home' ? ctx.profile.homeWeights : null, h = history(ctx.workouts, id), last = h.at(-1)
+  const g = fullSuggest(id, ctx), l = LIFT[id]; if (ctx.feel !== 'low' || !WEIGHTED.has(l.unit) || !g.w) return g
+  return { ...g, w: fit(l, g.w * .9, ctx.place === 'home' ? ctx.profile.homeWeights : null), r: Math.max(l.lo, Math.min(l.hi, g.r)), up: false, why: 'Lighter today because you feel run down. Next time picks up where you left off.' }
+}
+/** No better in four sessions and three weeks, still at the same weight. */
+export function stuck(h) {
+  if (h.length < 4) return false
+  const four = h.slice(-4), top = four.slice(1).map(x => best(x.sets))
+  return between(four[0].d, four[3].d) >= 21 && Math.max(...top) <= best(four[0].sets) * 1.005 && four[3].sets.at(-1).w >= Math.max(...four.flatMap(x => x.sets.map(s => s.w))) * .97
+}
+/** Lighter sets to do first, for a heavy lift. */
+export function warmup(l, w) {
+  const r5 = x => Math.max(5, Math.round(x / 5) * 5)
+  if (l.unit === 'bar') return w < 75 ? [] : [[45, 10], ...(w >= 115 ? [[r5(w * .55), 6]] : []), [r5(w * .8), 3]].filter(([x], i, a) => !i || x > a[i - 1][0])
+  return ['plate', 'stack', 'db'].includes(l.unit) && w >= 40 ? [[r5(w * .5), 8], [r5(w * .75), 4]] : []
+}
+function fullSuggest(id, ctx) {
+  const lift = LIFT[id], home = ctx.place === 'home' ? ctx.profile.homeWeights : null, h = history(ctx.workouts.filter(w => !w.light), id), last = h.at(-1)
   const { lo, hi } = lift
   if (!last) {
     if (lift.unit === 'bw') return { w: 0, r: Math.round((lo + hi) / 2), why: 'First time. Stop 2 reps before you would fail.', first: true }
@@ -71,6 +88,7 @@ export function suggest(id, ctx) {
   if (lift.unit === 'bw') return { w: 0, r: low >= hi ? low + 1 : low + 1, why: low >= hi ? 'You passed the top of the range. Slow the way down or move to a harder version.' : `You got ${reps.join(', ')} last time. Beat your lowest set by one.` }
   if (gap > 21) return { w: lift.unit === 'assist' ? w + 10 : fit(lift, w * .9, home), r: lo, why: `It has been ${gap} days. Come back a little lighter.` }
   if (lift.unit === 'assist') return low >= hi ? { w: Math.max(0, w - 10), r: lo, why: 'You hit every rep, so take 10 lb of help away.' } : { w, r: Math.min(hi, low + 1), why: `Last time: ${reps.join(', ')}. Add a rep.` }
+  if (WEIGHTED.has(lift.unit) && low < hi && stuck(h)) return { w: fit(lift, w * .85, home), r: hi, stuck: true, why: `No change in ${Math.round(between(h.at(-4).d, last.d) / 7)} weeks. Go lighter for more reps, then build back up past ${w} lb.` }
   if (low >= hi || (low >= lo && left >= 3)) {
     const next = home?.length && ['db', 'db1', 'kb'].includes(lift.unit) ? [...home].sort((a, b) => a - b).find(x => x > w) : w + step(lift, w)
     if (next) return { w: next, r: lo, up: true, why: low >= hi ? `You got ${reps.join(', ')} at ${w} lb. Time to go up.` : `Your last set was easy at ${w} lb. Time to go up.` }
@@ -202,11 +220,23 @@ function mine(plan, ctx) {
   return { plan, place, circuit, items }
 }
 /** A workout for today. `ctx.usual` turns the weekly adjusting off. */
-export function session(plan, ctx) { const s = base(plan, ctx); return GYM.includes(plan) && !ctx.usual ? adapt(s, ctx) : s }
+export function session(plan, ctx) {
+  let s = base(plan, ctx); if (GYM.includes(plan) && !ctx.usual) s = adapt(s, ctx)
+  if (ctx.feel === 'low') s = { ...s, light: true, items: s.items.map(i => ({ ...i, sets: empty(Math.max(2, i.sets.length - 1)) })) }
+  return ctx.time ? trim(s, ctx.time) : s
+}
+/** Fits the time there is. The extras go first, then a set at a time, so the big lifts are what is left. */
+function trim(s, time) {
+  let items = s.items.map(i => ({ ...i })), cut = []
+  const over = () => minutes({ ...s, items }) > time + 2
+  while (over() && items.length > 2) { let k = items.findLastIndex(i => !i.main); if (k < 0 || s.circuit) k = s.circuit ? -1 : items.length - 1; if (k < 0) break; cut.push(items[k].lift); items.splice(k, 1) }
+  while (over() && items.some(i => i.sets.length > 2)) items = items.map(i => i.sets.length > 2 ? { ...i, sets: empty(i.sets.length - 1) } : i)
+  return cut.length ? { ...s, items, cut } : { ...s, items }
+}
 export function base(plan, ctx) {
   if (ctx.prefs.plans?.[plan]) return mine(plan, ctx)
   if (isHomeGym(plan)) return atHome(plan, ctx)
-  const count = { 30: 4, 45: 5, 60: 6, 75: 7 }[ctx.profile.minutes || 60] || 6, seen = ctx.workouts.filter(w => w.done).length, items = []
+  const count = { 20: 3, 30: 4, 45: 5, 60: 6, 75: 7 }[Math.max(ctx.time || 0, ctx.profile.minutes || 60)] || 6, seen = ctx.workouts.filter(w => w.done).length, items = []
   for (const s of slotsOf(plan)) {
     if (items.length >= count && !PLAN[plan].circuit) break
     const l = liftFor(s, plan, ctx); if (!l || items.some(i => i.lift === l.id)) continue
