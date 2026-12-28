@@ -1,0 +1,19 @@
+// The questions asked before a workout: go heavier, and is your form right.
+const { chromium, devices } = require('playwright'), O = process.argv[2], errs = [], ok = (n, x) => x || errs.push(n)
+;(async () => {
+  const b = await chromium.launch({ args: ['--use-gl=swiftshader', '--enable-unsafe-swiftshader'] }), c = await b.newContext({ ...devices['iPhone 13'], deviceScaleFactor: 2, timezoneId: 'America/New_York' }), p = await c.newPage(); p.setDefaultTimeout(8000)
+  await p.goto(process.env.U); await p.waitForSelector('form')
+  await p.evaluate(async () => { const db = await new Promise(r => { const o = indexedDB.open('next-set', 1); o.onsuccess = () => r(o.result) }), tx = db.transaction('rows', 'readwrite'), put = (kind, id, data) => tx.objectStore('rows').put({ id, kind, data, deleted: false, updated_at: new Date().toISOString(), dirty: 1 }), day = n => { const d = new Date(Date.now() - n * 864e5); return new Date(d - d.getTimezoneOffset() * 6e4).toISOString().slice(0, 10) }
+    put('profile', 'profile', { goal: 'bulk', level: 'some', sex: 'male', height: 71, weight: 185, age: 35, job: 'desk', gymDays: 2, homeDays: 0, minutes: 60, home: [], homeWeights: [], hurts: [], known: {}, access: [], avoid: [], cook: 'quick', stepGoal: 8000 }); put('prefs', 'prefs', { toured: 1 })
+    const w = (n, plan, L) => put('workout', 'w' + n, { d: day(n), plan, place: 'gym', start: Date.now() - n * 864e5, end: Date.now() - n * 864e5 + 3e6, done: true, items: L.map(([lift, x, ...r]) => ({ slot: null, lift, sets: r.map(q => ({ w: x, r: q, left: 1, ok: 1 })) })) })
+    w(11, 'A', [['barbell-bench-press', 155, 8, 8], ['machine-hack-squat', 180, 8, 8], ['lat-pulldown', 85, 10, 10], ['seated-leg-curl', 100, 10, 10]]); w(8, 'B', [['barbell-romanian-deadlift', 315, 8, 8], ['dumbbell-incline-bench-press', 55, 9, 9], ['chest-supported-t-bar-row', 115, 9, 9]])
+    w(7, 'A', [['barbell-bench-press', 155, 8, 8], ['machine-hack-squat', 180, 9, 8], ['lat-pulldown', 85, 11, 10], ['seated-leg-curl', 100, 11, 10]]); w(3, 'A', [['barbell-romanian-deadlift', 315, 8, 8], ['dumbbell-incline-bench-press', 55, 10, 9], ['chest-supported-t-bar-row', 115, 10, 9]]); await new Promise(r => tx.oncomplete = r) })
+  p.on('pageerror', e => errs.push(e.message)); p.on('console', m => m.type() === 'error' && errs.push(m.text())); const main = () => p.innerText('main'), shot = n => p.screenshot({ path: `${O}/${n}.png` })
+  await p.reload(); await p.waitForSelector('.todo'); await p.waitForTimeout(400); await shot('n1'); console.log((await main()).split('Start workout')[0].split('run down')[1])
+  ok('pulldown asked', await p.locator('[data-a="nudge:up:lat-pulldown"]').count()); ok('form asked', await p.locator('[data-a^="nudge:good:"]').count()); ok('old history name', !/Gym [AB]/.test(await main()))
+  await p.click('[data-a="nudge:up:lat-pulldown"]'); await p.waitForTimeout(200); ok('asked once', !await p.locator('[data-a="nudge:up:lat-pulldown"]').count()); ok('new weight in the list', /Lat pulldown\s+3 sets of 8 to 12\s+9[05] lb/.test(await main()))
+  await p.click('.ask [data-a^="show:"]'); await p.waitForTimeout(2500); await shot('n2'); await p.click('dialog .x'); await p.click('[data-a^="nudge:good:"]'); ok('form not asked again', !await p.locator('.ask').count()); await p.waitForTimeout(200); await shot('n3')
+  await p.click('.go[data-a^=begin]'); await p.click('[data-a="goto:1"]'); await p.waitForTimeout(2500); await shot('n4'); ok('used in the workout', /You chose to try 9[05] lb/.test(await main())); await p.click('[data-a=leave]'); await p.click('[data-a="tab:train"]'); await p.waitForTimeout(200); await shot('n5'); console.log((await main()).slice(0, 700))
+  console.log('errors:', errs.length ? errs : 'none')
+  await b.close()
+})().catch(e => { console.log('FAILED', e.message.slice(0, 500)); process.exit(1) })

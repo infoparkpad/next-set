@@ -59,6 +59,8 @@ export function fit(lift, w, home) {
 }
 /** The weight to use now. On a run-down day everything is about 10% lighter, and that day never counts against progress. */
 export function suggest(id, ctx) {
+  const n = ctx.prefs?.nudge?.[id]
+  if (n?.w && n.d === ctx.today && ctx.feel !== 'low') return { w: n.w, r: n.a === 'up' ? LIFT[id].lo : LIFT[id].hi, why: n.a === 'up' ? `You chose to try ${n.w} lb today. If you miss reps, it goes back to ${n.from}.` : 'Lighter on purpose. Slow reps, all the way down and up.' }
   const g = fullSuggest(id, ctx), l = LIFT[id]; if (ctx.feel !== 'low' || !WEIGHTED.has(l.unit) || !g.w) return g
   return { ...g, w: fit(l, g.w * .9, ctx.place === 'home' ? ctx.profile.homeWeights : null), r: Math.max(l.lo, Math.min(l.hi, g.r)), up: false, why: 'Lighter today because you feel run down. Next time picks up where you left off.' }
 }
@@ -99,6 +101,8 @@ function fullSuggest(id, ctx) {
     if (next) return { w: next, r: lo, up: true, why: low >= hi ? `You got ${reps.join(', ')} at ${w} lb. Time to go up.` : `Your last set was easy at ${w} lb. Time to go up.` }
     return { w, r: low + 1, why: 'This is your heaviest weight at home. Keep adding reps and slow the way down.' }
   }
+  const n = ctx.prefs?.nudge?.[id]
+  if (n?.a === 'up' && n.d === last.d && low < lo && w > n.from) return { w: n.from, r: lo, why: `${w} lb was a bit much last time. Back to ${n.from} and build from there.` }
   const prev = h.at(-2)
   if (low < lo && prev && Math.min(...work(prev.sets).map(s => s.r)) < lo && work(prev.sets)[0].w === w) return { w: fit(lift, w * .9, home), r: lo, why: 'Two tough sessions in a row here. Drop 10% and build back up.' }
   return { w, r: Math.max(lo, Math.min(hi, low + 1)), why: `Last time: ${reps.join(', ')} at ${w} lb. Add a rep.` }
@@ -109,6 +113,33 @@ export function balance(ctx) {
   if (all.length < 4) return []
   const rows = all.map(({ l, h }) => ({ l, max: Math.max(...h.map(x => best(x.sets))) })), idx = rows.map(x => x.max / x.l.r).sort((a, b) => a - b), mid = idx[idx.length >> 1]
   return rows.map(x => ({ ...x, pct: x.max / x.l.r / mid, expect: Math.round(mid * x.l.r / 5) * 5 })).filter(x => x.pct < .78 || x.pct > 1.3).sort((a, b) => a.pct - b.pct)
+}
+/** Lifts in today's workout that don't match the rest of this person's lifts: `up` could go heavier, `form` is oddly heavy. One of each at most. */
+export function nudges(s, ctx) {
+  if (ctx.feel === 'low' || ctx.place !== 'gym') return {}
+  const since = addDays(ctx.today, -60), sore = ctx.pains.filter(p => between(p.d, ctx.today) < 14).map(p => p.lift)
+  const all = LIFTS.filter(l => l.r && WEIGHTED.has(l.unit)).map(l => ({ l, h: history(ctx.workouts.filter(w => !w.light && w.d >= since), l.id).slice(-3) })).filter(x => x.h.length).map(x => ({ ...x, max: Math.max(...x.h.map(y => best(y.sets))) }))
+  // Closest lifts count most. The middle one is used, so a single odd lift can't throw it off.
+  const rate = (me, list) => {
+    const m = me.l.m[0][0], peers = list.filter(x => x !== me && LOWER.has(x.l.g) === LOWER.has(me.l.g)).map(x => ({ l: x.l, idx: x.max / x.l.r, k: x.l.g === me.l.g ? 3 : x.l.m[0][0] === m ? 2 : 1 })).sort((a, b) => a.idx - b.idx); if (peers.length < 2 || list.length < 4) return { peers, pct: 0 }
+    let t = 0; const half = peers.reduce((a, p) => a + p.k, 0) / 2; return { peers, pct: me.max / me.l.r / peers.find(p => (t += p.k) >= half).idx }
+  }
+  // An oddly heavy lift is not proof that the others are light.
+  // It has to stand out from the whole upper or lower body, since one weak lift can make its neighbors look heavy.
+  const half = x => { const a = all.filter(y => LOWER.has(y.l.g) === LOWER.has(x.l.g)).map(y => y.max / y.l.r).sort((a, b) => a - b); return a[(a.length - 1) >> 1] }
+  const odd = new Set(all.filter(x => x.max / x.l.r > half(x) * 1.3)), up = [], form = []
+  for (const i of s.items) {
+    const me = all.find(x => x.l.id === i.lift), n = ctx.prefs?.nudge?.[i.lift]; if (!me || me.h.length < 2 || sore.includes(i.lift)) continue
+    const g = fullSuggest(i.lift, ctx), last = work(me.h.at(-1).sets), missed = Math.min(...last.map(x => x.r)) < me.l.lo
+    if (n && between(n.d, ctx.today) < (n.a === 'up' && !missed ? 14 : n.a === 'good' ? 42 : 28)) continue
+    let { peers, pct } = rate(me, all); if (pct < 1) ({ peers, pct } = rate(me, all.filter(x => !odd.has(x)))); if (!pct) continue
+    const from = [...peers].sort((a, b) => b.k - a.k).filter(p => pct < 1 ? p.idx > me.max / me.l.r : p.idx < me.max / me.l.r).slice(0, 2).map(p => p.l.id)
+    if (pct < .78 && !g.up && !g.stuck && !missed && g.w >= last[0].w && from.length) {
+      const st = step(me.l, g.w); let w = g.w + st; while (w + st <= g.w * 1.12 && e1rm(w + st, me.l.lo) <= me.max * 1.05) w += st
+      if (e1rm(w, me.l.lo) <= me.max * 1.08) up.push({ lift: i.lift, w, now: g.w, from, pct })
+    } else if (pct > 1.3 && odd.has(me) && from.length) form.push({ lift: i.lift, w: fit(me.l, g.w * .9), now: g.w, from, pct })
+  }
+  return { up: up.sort((a, b) => a.pct - b.pct)[0], form: form.sort((a, b) => b.pct - a.pct)[0] }
 }
 export function records(workouts, w) {
   const out = []
@@ -138,16 +169,35 @@ export function volume(workouts, from, to) {
 /* ---------- plans ---------- */
 // Star: a main lift that stays put so progress can be compared.
 const PLAN = {
-  A: { name: 'Gym A', place: 'gym', slots: 'press*3 squat*3 pulldown*3 hams3 sidedelt3 triceps2 calves3' },
-  B: { name: 'Gym B', place: 'gym', slots: 'hinge*3 incline*3 row*3 quads3 biceps3 reardelt2 abs2' },
-  C: { name: 'Gym C', place: 'gym', slots: 'squat3 ohp*3 pulldown3 glutes3 fly3 biceps2 triceps2' },
+  A: { name: 'Push', place: 'gym', slots: 'press*3 squat*3 incline*3 quads3 sidedelt3 triceps2 calves3' },
+  B: { name: 'Pull', place: 'gym', slots: 'hinge*3 pulldown*3 row*3 hams3 biceps3 reardelt2 abs2' },
+  C: { name: 'Full body', place: 'gym', slots: 'squat3 ohp*3 pulldown3 glutes3 fly3 biceps2 triceps2' },
   arms: { name: 'Arms and shoulders', place: 'home', slots: 'sidedelt3 biceps3 triceps3 ohp3 calves3 reardelt2 abs2' },
   circuit: { name: 'Kettlebell circuit', place: 'home', circuit: true, slots: 'swing3 squat3 row3 ohp3 press3 carry3' },
 }
-const USE = { 'C-squat': 'machine-leg-press', 'C-pulldown': 'neutral-grip-lat-pulldown', 'B-quads': 'machine-leg-extension', 'C-fly': 'cable-pec-fly' }
+const USE = { 'C-squat': 'machine-leg-press', 'C-pulldown': 'neutral-grip-lat-pulldown', 'A-quads': 'machine-leg-extension', 'C-fly': 'cable-pec-fly' }
 const isHomeGym = k => /^H[ABC]$/.test(k) // a gym day done at home
 export const planName = k => isHomeGym(k) ? `${PLAN[k[1]].name} at home` : PLAN[k]?.name || 'Workout'
 export const slotsOf = k => PLAN[k].slots.split(' ').map(s => { const [, g, star, n] = s.match(/^([a-z]+)(\*?)(\d)$/); return { key: `${k}-${g}`, g, main: !!star, sets: +n } })
+const SIDE = { A: 'press incline fly ohp sidedelt triceps squat quads calves'.split(' '), B: 'hinge pulldown row hams glutes biceps reardelt abs swing carry'.split(' ') }
+const fits = (k, g) => !SIDE[k] || SIDE[k].includes(g)
+/** The name for a workout already done. Gym days from before Push and Pull were a mix of both. */
+export const doneName = w => w.v || !/^H?[AB]$/.test(w.plan) ? planName(w.plan) : /^H/.test(w.plan) ? 'Full body at home' : 'Full body'
+const MOVED = { 'A-pulldown': 'B-pulldown', 'A-hams': 'B-hams', 'B-incline': 'A-incline', 'B-quads': 'A-quads' }
+export const newSlot = s => MOVED[s] || s
+/** Brings choices made under the old gym days over to Push and Pull. Null when there is nothing to move. */
+export function toPushPull(prefs) {
+  const swap = prefs.swap || {}, plans = prefs.plans || {}, old = x => MOVED[x.slot]
+  if (!Object.keys(swap).some(k => MOVED[k]) && !['A', 'B'].some(k => plans[k]?.some(old))) return null
+  const out = { ...prefs, swap: Object.fromEntries(Object.entries(swap).map(([k, v]) => [newSlot(k), v])) }
+  if (['A', 'B'].some(k => plans[k]?.some(old))) {
+    const was = { A: 'press*3 squat*3 pulldown*3 hams3 sidedelt3 triceps2', B: 'hinge*3 incline*3 row*3 quads3 biceps3 reardelt2' }
+    const list = k => plans[k] || was[k].split(' ').map(s => { const [, g, star, n] = s.match(/^([a-z]+)(\*?)(\d)$/), slot = newSlot(`${k}-${g}`); return { slot, main: !!star, lift: out.swap[slot] || USE[slot] || LIFTS.find(l => l.g === g && l.eq[0] !== 'bw').id, sets: +n } })
+    const all = [...list('A'), ...list('B')].map(x => ({ ...x, slot: x.slot && newSlot(x.slot) })), side = k => all.filter((x, i) => LIFT[x.lift] && (SIDE.A.includes(LIFT[x.lift].g) ? 'A' : 'B') === k && all.findIndex(y => y.lift === x.lift) === i).sort((a, b) => !!b.main - !!a.main)
+    out.plans = { ...plans, A: side('A'), B: side('B') }
+  }
+  return out
+}
 const HURTS = {
   shoulder: 'barbell-bench-press barbell-incline-bench-press barbell-overhead-press bench-dips dumbbell-chest-fly pike-push-up',
   back: 'barbell-romanian-deadlift barbell-stiff-leg-deadlifts good-mornings trap-bar-deadlift deficit-dumbbell-romanian-deadlift kettlebell-romanian-deadlift kettlebell-swing barbell-bent-over-row pendlay-row barbell-squat front-squat kettlebell-gorilla-row',
@@ -166,6 +216,8 @@ export function choices(g, place, profile, sore) {
 }
 /** Which gym day an outside workout is closest to. */
 export const likePlan = (ids, days) => GYM.slice(0, days >= 3 ? 3 : 2).map(k => [k, slotsOf(k).filter(s => ids.some(id => LIFT[id]?.g === s.g)).length]).reduce((a, b) => b[1] > a[1] ? b : a)[0]
+/** Whether every lift belongs on the gym day it is closest to. */
+export const isSide = (ids, days) => { const k = likePlan(ids, days); return k === 'C' || ids.every(id => fits(k, LIFT[id].g)) }
 /** Spots in the plan that could use a lift this person already does, where they don't do the one that's there. */
 export function useMine(ctx) {
   const n = {}, out = [], sore = sorePlaces(ctx.pains, ctx.today); for (const w of ctx.workouts) if (w.done && between(w.d, ctx.today) <= 60) for (const i of w.items) n[i.lift] = (n[i.lift] || 0) + 1
@@ -196,13 +248,16 @@ function adapt(s, ctx) {
   for (const w of done) if (!GYM.includes(w.plan) && between(w.d, ctx.today) <= 3 && w.d <= ctx.today) direct(w, home)
   if (home['Front Delts']) home['Side Delts'] = (home['Side Delts'] || 0) + home['Front Delts'] // pressing at home is shoulder work
   const fresh = m => (home[m] || 0) >= 2, out = s.items.filter(i => !i.main && (fresh(main(LIFT[i.lift])) || v[main(LIFT[i.lift])] >= GOAL[main(LIFT[i.lift])])); if (!out.length) return s
-  const items = s.items.filter(i => !out.includes(i)), added = []
+  const items = s.items.filter(i => !out.includes(i)), added = [], more = []
   for (const x of out) {
     const now = volume([pretend({ items }, ctx.today)], ctx.today, ctx.today), need = m => 1 - (v[m] + now[m]) / GOAL[m]
-    const best = 'hams glutes quads pulldown row fly incline calves sidedelt reardelt biceps triceps abs'.split(' ').filter(g => !items.some(i => LIFT[i.lift].g === g)).flatMap(g => choices(g, 'gym', ctx.profile, sore).slice(0, 1)).filter(l => !fresh(main(l)) && !out.some(o => o.lift === l.id) && need(main(l)) > .3).sort((a, b) => need(main(b)) - need(main(a)))[0]
-    if (best) { items.push({ slot: null, lift: best.id, sets: empty(x.sets.length) }); added.push(best.id) }
+    const best = 'hams glutes quads pulldown row fly incline calves sidedelt reardelt biceps triceps abs'.split(' ').filter(g => fits(s.plan, g) && !items.some(i => LIFT[i.lift].g === g)).flatMap(g => choices(g, 'gym', ctx.profile, sore).slice(0, 1)).filter(l => !fresh(main(l)) && !out.some(o => o.lift === l.id) && need(main(l)) > .3).sort((a, b) => need(main(b)) - need(main(a)))[0]
+    if (best) { items.push({ slot: null, lift: best.id, sets: empty(x.sets.length) }); added.push(best.id); continue }
+    // Nothing new belongs on this day, so the time goes into another set of what's behind.
+    const k = items.filter(i => i.sets.length < 4 && !added.includes(i.lift) && !more.includes(i.lift)).sort((a, b) => need(main(LIFT[b.lift])) - need(main(LIFT[a.lift])))[0]
+    if (k && need(main(LIFT[k.lift])) > 0) { items[items.indexOf(k)] = { ...k, sets: empty(k.sets.length + 1) }; more.push(k.lift) }
   }
-  return { ...s, items, out: out.map(i => i.lift), added, home: out.some(i => fresh(main(LIFT[i.lift]))) }
+  return { ...s, items, out: out.map(i => i.lift), added, more, home: out.some(i => fresh(main(LIFT[i.lift]))) }
 }
 export function nextHome(workouts, profile) {
   if (!(profile.home || []).includes('kb')) return 'arms'
@@ -377,7 +432,7 @@ export function checkin(d, ctx) {
   const trained = ctx.workouts.filter(x => x.done && x.d >= addDays(d, -6) && x.d <= d).length, want = (ctx.profile.gymDays || 2) + (ctx.profile.homeDays || 0), good = [], bad = [], next = []
   if (!t.n && steps == null && !w.length) return { empty: true, head: 'Nothing logged yet', good, bad, next: [] }
   const k = Math.round
-  if (w.length) good.push(`You trained: ${w.map(x => planName(x.plan)).join(' and ')}.`)
+  if (w.length) good.push(`You trained: ${w.map(doneName).join(' and ')}.`)
   if (steps != null) steps >= goal ? good.push(`${steps.toLocaleString()} steps, past your goal.`) : steps < goal * .6 ? bad.push(`Low activity: ${steps.toLocaleString()} steps.`) : 0
   if (t.n) {
     if (t.p >= T.p * .9) good.push(`Protein is on target at ${k(t.p)} g.`); else bad.push(`Protein is ${k(T.p - t.p)} g short.`)

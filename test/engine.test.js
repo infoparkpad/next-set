@@ -28,7 +28,7 @@ test('a gym day done at home counts, so nothing waits in line', () => { const h 
 test('arms at home yesterday come out of the gym day, and something behind goes in', () => {
   const arms = W('2026-12-27', 'arms', ...E.session('arms', C()).items.map(i => [i.lift, [25, 12], [25, 12], [25, 12]])), hit = new Set(arms.items.map(i => E.LIFT[i.lift].m[0][0]))
   for (const k of ['A', 'B', 'C']) {
-    const c = C({ workouts: [arms] }), s = E.session(k, c), b = E.base(k, c); assert.ok(s.out.length, k); assert.equal(s.items.length, b.items.length, k); assert.equal(new Set(s.items.map(i => i.lift)).size, s.items.length)
+    const c = C({ workouts: [arms] }), s = E.session(k, c), b = E.base(k, c); assert.ok(s.out.length, k); assert.equal(s.items.length + s.more.length, b.items.length, k); assert.equal(new Set(s.items.map(i => i.lift)).size, s.items.length)
     s.items.filter(i => !i.main).forEach(i => assert.ok(!hit.has(E.LIFT[i.lift].m[0][0]), k + ' still has ' + i.lift)); b.items.filter(i => i.main).forEach(m => assert.ok(s.items.some(i => i.lift === m.lift), 'main lift kept'))
     assert.deepEqual(E.session(k, { ...c, usual: true }).items, b.items)
   }
@@ -57,7 +57,7 @@ test('supplement view compares before and during', () => { const b = 'barbell-be
 test('food numbers match their calories', () => { for (const x of [...COMMON, ...IDEAS]) if (!/beer|wine/i.test(x.name)) assert.ok(Math.abs(x.p * 4 + x.c * 4 + x.f * 9 - x.kcal) <= Math.max(25, x.kcal * .13), `${x.name} ${x.kcal} vs ${x.p * 4 + x.c * 4 + x.f * 9}`) })
 test('home version covers the gym day with weights he owns, and the gym day stays next', () => {
   for (const k of ['HA', 'HB', 'HC']) { const s = E.session(k, C()); assert.ok(s.items.length >= 5, k); assert.equal(new Set(s.items.map(i => i.lift)).size, s.items.length); s.items.forEach(i => assert.ok(E.doable(E.LIFT[i.lift], 'home', P), i.lift)) }
-  assert.equal(E.today(C(), true).plan, 'HA'); assert.equal(E.planName('HA'), 'Gym A at home')
+  assert.equal(E.today(C(), true).plan, 'HA'); assert.equal(E.planName('HA'), 'Push at home')
 })
 test('the gym is assumed, with a day between gym days', () => {
   assert.deepEqual([E.today(C()).kind, E.today(C()).plan], ['gym', 'A'])
@@ -86,3 +86,32 @@ test('three flat weeks on a lift changes the plan, once', () => {
 test('warm ups climb and stay under the working weight', () => { for (const w of [75, 95, 135, 225, 315]) { const u = E.warmup(E.LIFT['barbell-bench-press'], w).map(x => x[0]); assert.ok(u.length && u.every((x, i) => x < w && (!i || x > u[i - 1])), w + ':' + u) } })
 test('more time adds a lift', () => assert.equal(E.session('A', C({ time: 75 })).items.length, E.session('A', C()).items.length + 1))
 test('warm ups and a lighter last set do not set the next weight', () => { const g = s => E.suggest('barbell-bench-press', C({ workouts: [W('2026-12-24', 'A', ['barbell-bench-press', ...s])] })).w; assert.equal(g([[45, 10], [95, 5], [135, 7], [135, 6]]), 135); assert.equal(g([[135, 8], [135, 7], [130, 8]]), 140 - 5) })
+
+const rows4 = (pull, squat = 180) => [11, 7].map(n => W(E.addDays('2026-12-28', -n), 'A', ['barbell-bench-press', [155, 8], [155, 8]], ['lat-pulldown', [pull, 10], [pull, 10]], ['machine-hack-squat', [squat, 8], [squat, 8]], ['chest-supported-t-bar-row', [115, 9], [115, 9]], ['seated-leg-curl', [100, 10], [100, 10]], ['barbell-romanian-deadlift', [185, 8], [185, 8]]))
+const gymC = (w, o = {}) => { const c = C({ workouts: w, place: 'gym', ...o }); return { ...c, today: '2026-12-28' } }
+const S6 = { items: ['lat-pulldown', 'machine-hack-squat', 'barbell-bench-press', 'chest-supported-t-bar-row', 'seated-leg-curl', 'barbell-romanian-deadlift'].map(lift => ({ lift })) }
+test('a lift far behind the others is offered one small jump, and only then', () => {
+  const n = E.nudges(S6, gymC(rows4(85))); assert.equal(n.up.lift, 'lat-pulldown'); assert.equal(n.form, undefined); assert.ok(n.up.w > 85 && n.up.w <= 95, String(n.up.w)); assert.ok(!E.nudges(S6, gymC(rows4(130))).up)
+  assert.deepEqual(E.nudges(S6, gymC(rows4(85), { feel: 'low' })), {}); assert.ok(!E.nudges(S6, gymC(rows4(85), { pains: [{ d: '2026-12-27', lift: 'lat-pulldown' }] })).up)
+})
+test('saying yes changes today, missing the reps takes it back, saying no keeps it quiet', () => {
+  const w = rows4(85), up = E.nudges(S6, gymC(w)).up, yes = { plans: {}, swap: {}, nudge: { 'lat-pulldown': { a: 'up', d: '2026-12-28', from: 85, w: up.w } } }
+  assert.equal(E.suggest('lat-pulldown', gymC(w, { prefs: yes })).w, up.w)
+  const after = { ...gymC([...w, W('2026-12-28', 'B', ['lat-pulldown', [up.w, 5], [up.w, 4]])], { prefs: yes }), today: '2026-12-31' }; assert.equal(E.suggest('lat-pulldown', after).w, 85); assert.ok(!E.nudges(S6, after).up)
+  assert.ok(!E.nudges(S6, gymC(w, { prefs: { nudge: { 'lat-pulldown': { a: 'no', d: '2026-12-20' } } } })).up)
+})
+test('a lift far ahead asks about form and never lowers the weight by itself', () => {
+  const c = gymC(rows4(130, 360)), n = E.nudges(S6, c); assert.equal(n.form?.lift, 'machine-hack-squat'); assert.ok(n.form.w < n.form.now); assert.ok(E.suggest('machine-hack-squat', c).w >= 360); assert.ok(!E.nudges(S6, gymC(rows4(130))).form)
+})
+test('push days only push and pull days only pull', () => {
+  const pull = ['pulldown', 'row', 'hinge', 'hams', 'biceps', 'reardelt', 'glutes'], push = ['press', 'incline', 'squat', 'quads', 'sidedelt', 'triceps', 'fly', 'ohp', 'calves'], g = (k, o) => E.session(k, C(o)).items.map(i => E.LIFT[i.lift].g)
+  const arms = [W('2026-12-27', 'arms', ['kettlebell-curl', [25, 12], [25, 12], [25, 12]], ['two-arm-kettlebell-military-press', [25, 10], [25, 10], [25, 10]], ['diamond-push-ups', [0, 12], [0, 12], [0, 12]])]
+  for (const o of [{}, { workouts: arms }, { time: 75 }]) { assert.ok(!g('A', o).some(x => pull.includes(x)), g('A', o).join()); assert.ok(!g('B', o).some(x => push.includes(x)), g('B', o).join()) }
+})
+test('old choices move to the right day without losing any', () => {
+  assert.equal(E.toPushPull({}), null); assert.deepEqual(E.toPushPull({ swap: { 'A-pulldown': 'pull-ups', 'B-row': 'pendlay-row' } }).swap, { 'B-pulldown': 'pull-ups', 'B-row': 'pendlay-row' })
+  const p = E.toPushPull({ plans: { A: [{ slot: 'A-pulldown', main: true, lift: 'pull-ups', sets: 4 }, { slot: null, lift: 'dumbbell-curl', sets: 2 }, { slot: 'A-press', main: true, lift: 'barbell-bench-press', sets: 5 }] } })
+  assert.ok(p.plans.B.some(x => x.lift === 'pull-ups' && x.sets === 4 && x.slot === 'B-pulldown')); assert.ok(p.plans.B.some(x => x.lift === 'dumbbell-curl')); assert.ok(p.plans.A.some(x => x.lift === 'barbell-bench-press' && x.sets === 5)); assert.equal(E.toPushPull(p), null)
+  assert.equal(E.doneName({ plan: 'A' }), 'Full body'); assert.equal(E.doneName({ plan: 'A', v: 2 }), 'Push')
+})
+test('an oddly heavy lift does not make the others look light', () => { const w = rows4(85).map(x => ({ ...x, items: x.items.map(i => i.lift === 'barbell-romanian-deadlift' ? { ...i, sets: i.sets.map(s => ({ ...s, w: 315 })) } : i) })), n = E.nudges(S6, gymC(w)); assert.equal(n.form.lift, 'barbell-romanian-deadlift'); assert.equal(n.up.lift, 'lat-pulldown') })
