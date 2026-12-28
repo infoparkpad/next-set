@@ -85,3 +85,4 @@ test('three flat weeks on a lift changes the plan, once', () => {
 })
 test('warm ups climb and stay under the working weight', () => { for (const w of [75, 95, 135, 225, 315]) { const u = E.warmup(E.LIFT['barbell-bench-press'], w).map(x => x[0]); assert.ok(u.length && u.every((x, i) => x < w && (!i || x > u[i - 1])), w + ':' + u) } })
 test('more time adds a lift', () => assert.equal(E.session('A', C({ time: 75 })).items.length, E.session('A', C()).items.length + 1))
+test('warm ups and a lighter last set do not set the next weight', () => { const g = s => E.suggest('barbell-bench-press', C({ workouts: [W('2026-12-24', 'A', ['barbell-bench-press', ...s])] })).w; assert.equal(g([[45, 10], [95, 5], [135, 7], [135, 6]]), 135); assert.equal(g([[135, 8], [135, 7], [130, 8]]), 140 - 5) })

@@ -66,13 +66,18 @@ export function suggest(id, ctx) {
 export function stuck(h) {
   if (h.length < 4) return false
   const four = h.slice(-4), top = four.slice(1).map(x => best(x.sets))
-  return between(four[0].d, four[3].d) >= 21 && Math.max(...top) <= best(four[0].sets) * 1.005 && four[3].sets.at(-1).w >= Math.max(...four.flatMap(x => x.sets.map(s => s.w))) * .97
+  return between(four[0].d, four[3].d) >= 21 && Math.max(...top) <= best(four[0].sets) * 1.005 && work(four[3].sets)[0].w >= Math.max(...four.flatMap(x => x.sets.map(s => s.w))) * .97
 }
 /** Lighter sets to do first, for a heavy lift. */
 export function warmup(l, w) {
   const r5 = x => Math.max(5, Math.round(x / 5) * 5)
   if (l.unit === 'bar') return w < 75 ? [] : [[45, 10], ...(w >= 115 ? [[r5(w * .55), 6]] : []), [r5(w * .8), 3]].filter(([x], i, a) => !i || x > a[i - 1][0])
   return ['plate', 'stack', 'db'].includes(l.unit) && w >= 40 ? [[r5(w * .5), 8], [r5(w * .75), 4]] : []
+}
+/** The sets that count: the weight used most, or the heavier one in a tie. Warm ups and lighter last sets stay out of it. */
+export function work(sets) {
+  const n = {}; for (const s of sets) n[s.w] = (n[s.w] || 0) + 1
+  const w = +Object.keys(n).sort((a, b) => n[b] - n[a] || b - a)[0]; return sets.filter(s => s.w === w)
 }
 function fullSuggest(id, ctx) {
   const lift = LIFT[id], home = ctx.place === 'home' ? ctx.profile.homeWeights : null, h = history(ctx.workouts.filter(w => !w.light), id), last = h.at(-1)
@@ -84,7 +89,7 @@ function fullSuggest(id, ctx) {
     const w = fit(lift, g.max / (1 + (lo + 3) / 30) * .9, home)
     return { w, r: Math.max(lo, Math.min(hi, Math.floor(30 * (g.max / Math.max(w, 1) - 1) - 3))), why: `Starting guess from ${g.from}, set a little light. Change it if it feels wrong.`, first: true }
   }
-  const w = last.sets.at(-1).w, reps = last.sets.map(s => s.r), low = Math.min(...reps), gap = between(last.d, ctx.today), left = last.sets.at(-1).left
+  const did = lift.unit === 'bw' ? last.sets : work(last.sets), w = did[0].w, reps = did.map(s => s.r), low = Math.min(...reps), gap = between(last.d, ctx.today), left = did.at(-1).left
   if (lift.unit === 'bw') return { w: 0, r: low >= hi ? low + 1 : low + 1, why: low >= hi ? 'You passed the top of the range. Slow the way down or move to a harder version.' : `You got ${reps.join(', ')} last time. Beat your lowest set by one.` }
   if (gap > 21) return { w: lift.unit === 'assist' ? w + 10 : fit(lift, w * .9, home), r: lo, why: `It has been ${gap} days. Come back a little lighter.` }
   if (lift.unit === 'assist') return low >= hi ? { w: Math.max(0, w - 10), r: lo, why: 'You hit every rep, so take 10 lb of help away.' } : { w, r: Math.min(hi, low + 1), why: `Last time: ${reps.join(', ')}. Add a rep.` }
@@ -95,7 +100,7 @@ function fullSuggest(id, ctx) {
     return { w, r: low + 1, why: 'This is your heaviest weight at home. Keep adding reps and slow the way down.' }
   }
   const prev = h.at(-2)
-  if (low < lo && prev && Math.min(...prev.sets.map(s => s.r)) < lo && prev.sets.at(-1).w === w) return { w: fit(lift, w * .9, home), r: lo, why: 'Two tough sessions in a row here. Drop 10% and build back up.' }
+  if (low < lo && prev && Math.min(...work(prev.sets).map(s => s.r)) < lo && work(prev.sets)[0].w === w) return { w: fit(lift, w * .9, home), r: lo, why: 'Two tough sessions in a row here. Drop 10% and build back up.' }
   return { w, r: Math.max(lo, Math.min(hi, low + 1)), why: `Last time: ${reps.join(', ')} at ${w} lb. Add a rep.` }
 }
 /** Lifts that are far behind or ahead of the rest. */
@@ -158,6 +163,19 @@ export function choices(g, place, profile, sore) {
   const c = LIFTS.filter(l => l.g === g && doable(l, place, profile, sore))
   // At home, anything with weight comes before bodyweight.
   return place === 'home' ? c.sort((a, b) => (a.unit === 'bw') - (b.unit === 'bw')) : c
+}
+/** Which gym day an outside workout is closest to. */
+export const likePlan = (ids, days) => GYM.slice(0, days >= 3 ? 3 : 2).map(k => [k, slotsOf(k).filter(s => ids.some(id => LIFT[id]?.g === s.g)).length]).reduce((a, b) => b[1] > a[1] ? b : a)[0]
+/** Spots in the plan that could use a lift this person already does, where they don't do the one that's there. */
+export function useMine(ctx) {
+  const n = {}, out = [], sore = sorePlaces(ctx.pains, ctx.today); for (const w of ctx.workouts) if (w.done && between(w.d, ctx.today) <= 60) for (const i of w.items) n[i.lift] = (n[i.lift] || 0) + 1
+  const taken = new Set()
+  for (const k of ctx.profile.gymDays >= 3 ? GYM : ['A', 'B']) for (const s of slotsOf(k)) {
+    const own = ctx.prefs.plans?.[k]; if (own && !own.some(x => x.slot === s.key)) continue
+    const now = liftFor(s, k, ctx); if (!now || n[now.id]) continue
+    const l = choices(s.g, 'gym', ctx.profile, sore).filter(x => n[x.id] && !taken.has(x.id)).sort((a, b) => n[b.id] - n[a.id])[0]; if (l) { taken.add(l.id); out.push({ slot: s.key, from: now.id, to: l.id }) }
+  }
+  return out
 }
 export const sorePlaces = (pains, today) => pains.filter(p => between(p.d, today) < 14).map(p => p.lift)
 const GYM = ['A', 'B', 'C'], direct = (w, n = {}) => { for (const x of w.items) { const m = LIFT[x.lift] && main(LIFT[x.lift]); if (m) n[m] = (n[m] || 0) + x.sets.filter(s => s.ok).length } return n }

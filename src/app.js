@@ -2,6 +2,7 @@ import * as S from './store.js'
 import * as E from './engine.js'
 import { COMMON } from './foods.js'
 import { LIFTS } from './lifts.js'
+import * as R from './import.js'
 const $ = s => document.querySelector(s), view = $('#view'), tabs = $('#tabs'), sheet = $('#sheet'), toastEl = $('#toast')
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c])
 const n0 = x => Math.round(x).toLocaleString(), svg = p => `<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${p}</svg>`
@@ -89,7 +90,7 @@ function vToday() {
   ${todo(left <= 0, 'Walk', `<button class="card stat" data-a="steps"><span class="num">${steps == null ? 'Add steps' : n0(steps)}</span><span>${left <= 0 ? 'steps. Goal reached.' : steps == null ? `Your goal is ${n0(goal)}.` : `of ${n0(goal)} steps. About ${Math.max(5, Math.round(left / 100 / 5) * 5)} more minutes of walking.`}</span></button>`)}
   ${todo(wAge < 3, 'Weigh in', `<button class="card stat" data-a="weigh"><span class="num">${w ? w.w + ' lb' : 'Add weight'}</span><span>${wAge < 3 ? `${nice(w.d)}. Next one in ${3 - wAge} ${3 - wAge > 1 ? 'days' : 'day'}.` : 'Time to weigh in again. Mornings before you eat work best.'}</span></button>${change ? `<div class="card"><p>${esc(change.text)}</p><div class="two"><button class="go" data-a="cals:${change.add}">Yes, change it</button><button data-a="cals:0">Leave it</button></div></div>` : ''}`)}
   ${supps.length ? todo(supps.every(took), 'Take', `<div class="card">${supps.map(s => { const on = took(s); return `<button class="row" data-a="tick:${s.id}" aria-pressed="${on}"><span><b>${esc(s.name)}</b><small>${esc(s.dose || '')}</small></span><span${on ? ' style="color:var(--good);font-weight:600"' : ''}>${on ? '✓ Taken' : 'Mark taken'}</span></button>` }).join('')}</div>`) : ''}
-  ${strip(c)}${late ? '' : check}<button class="link" data-a="tour">How this app works</button>`
+  ${c.workouts.some(x => x.done) ? '' : '<div class="todo"><h2>Already lifting?</h2><p>Add screenshots of past workouts and your weights fill themselves in.</p><button data-a="import">Add past workouts</button></div>'}${strip(c)}${late ? '' : check}<button class="link" data-a="tour">How this app works</button>`
 }
 const macro = (l, v, t) => `<div class="macro"><div><span>${l}</span><span>${n0(v)} of ${t} g</span></div><div class="bar"><i style="width:${Math.min(100, v / t * 100)}%"></i></div></div>`
 const ideaRow = i => `<button class="row" data-a="idea:${esc(i.name)}"><span><b>${esc(i.name)}</b><small>${i.min} min. ${esc(i.how)}</small></span><span style="text-align:right"><span class="num">${i.p} g</span><br><small>${i.kcal} cal</small></span></button>`
@@ -99,7 +100,7 @@ function vTrain() {
   const c = ctx(), act = active(), past = c.workouts.filter(w => w.done).sort((a, b) => b.start - a.start), wk = past.filter(w => w.d >= E.monday(TODAY())).length, want = (c.profile.gymDays || 0) + (c.profile.homeDays || 0)
   return `<div class="top"><h1>Train</h1></div>${act ? `<button class="go wide" data-a="resume">Back to ${esc(E.planName(act.plan))}</button>` : ''}<p class="mute">${wk} of ${want} workouts this week. Tap a workout to see it, change it or start it.</p>
   <h2 style="margin-top:12px">Your workouts</h2><div class="card">${(c.profile.gymDays >= 3 ? ['A', 'B', 'C'] : ['A', 'B']).concat('arms', (c.profile.home || []).includes('kb') ? 'circuit' : []).map(k => { const s = E.session(k, planCtx(k)); return `<button class="row" data-a="preview:${k}"><span><b>${E.planName(k)}</b><small>About ${E.minutes(s)} min. ${s.items.map(i => E.LIFT[i.lift].name).join(', ')}</small></span></button>` }).join('')}</div>
-  <h2>History</h2><div class="card">${past.length ? past.slice(0, ui.allPast ? 999 : 8).map(w => `<button class="row" data-a="past:${w.id}"><span><b>${esc(E.planName(w.plan))}</b><small>${nice(w.d)}, ${Math.max(1, Math.round((w.end - w.start) / 6e4))} min</small></span><span class="num">${w.items.reduce((n, i) => n + i.sets.filter(s => s.ok).length, 0)} sets</span></button>`).join('') + (past.length > 8 && !ui.allPast ? '<button class="link" data-a="allpast">Show all</button>' : '') : '<p class="mute">Your finished workouts will be listed here.</p>'}</div>`
+  <h2>History</h2><button class="wide" data-a="import">Add past workouts from screenshots</button><div class="card">${past.length ? past.slice(0, ui.allPast ? 999 : 8).map(w => `<button class="row" data-a="past:${w.id}"><span><b>${esc(E.planName(w.plan))}</b><small>${nice(w.d)}${w.from ? ', added by you' : `, ${Math.max(1, Math.round((w.end - w.start) / 6e4))} min`}</small></span><span class="num">${w.items.reduce((n, i) => n + i.sets.filter(s => s.ok).length, 0)} sets</span></button>`).join('') + (past.length > 8 && !ui.allPast ? '<button class="link" data-a="allpast">Show all</button>' : '') : '<p class="mute">Your finished workouts will be listed here.</p>'}</div>`
 }
 const setText = (l, s) => l.unit === 'bw' ? `${s.r}` : l.unit === 'assist' ? `${s.w} help × ${s.r}` : `${s.w} × ${s.r}`
 function previewSheet(k) {
@@ -270,6 +271,51 @@ function readQuiz(f) {
   ui.draft = d
 }
 
+/* ---------- bringing in workouts from elsewhere ---------- */
+const PASTE = 'Read the workouts in these screenshots. Reply with only the text, no notes. For each workout, put the date on its own line like 2026-01-31, then one line per exercise like: Bench press: 135x8, 135x8, 130x7. Use pounds. For bodyweight, write: Pull-up: 8 reps, 7 reps. Skip warm up sets.'
+function importSheet(note) {
+  ui.copy = { ask: PASTE }
+  open(`<h2>Add past workouts</h2><p>Pick screenshots from any workout app, or photos of typed notes. Pick as many as you like. You check everything before it's saved, and your next weights come from it.</p>${note ? `<p role="alert"><b>${note}</b></p>` : ''}
+  <label class="pick">Choose screenshots<input type="file" id="pics" accept="image/*" multiple></label><p class="mute" id="imsg" role="status">The pictures are read on your phone and never leave it.</p>
+  <h3 style="margin-top:22px">Or paste it</h3><textarea id="ptext" rows="4" aria-label="Paste workouts" placeholder="Dec 20&#10;Bench press: 135x8, 135x8&#10;Lat pulldown: 120x10"></textarea><div class="two" style="margin-top:10px"><button data-a="readtext">Read it</button><label class="pick plain">Choose a file<input type="file" id="pfile" accept=".csv,.txt,text/csv,text/plain"></label></div><p class="mute">Strong and Hevy can export all of your history as a file. That's the quickest way to bring in a lot.</p>
+  <details><summary>Handwriting, or a picture it can't read</summary><p>Send the picture to Claude with this message, then paste the reply above.</p><code>${PASTE}</code><button class="wide" data-a="copytext:ask">Copy message</button></details>`)
+}
+async function readPics(files) {
+  const m = $('#imsg'), all = [...files].slice(0, 20); if (!all.length) return; let gone = false; sheet.addEventListener('close', () => gone = true, { once: true }); sheet.querySelectorAll('button:not(.x),input').forEach(x => x.disabled = true)
+  m.textContent = 'Getting the reader ready. The first time takes a little longer.'
+  try { const t = await R.readPictures(all, (i, n) => { m.textContent = `Reading picture ${i} of ${n}…` }); if (!gone) review(R.readWorkouts(t, TODAY())) }
+  catch (e) { console.error(e); if (!gone) importSheet("That picture couldn't be read. Check your signal and try again, or paste the workout below.") }
+}
+function review(ws) {
+  if (!ws.length) return importSheet("No sets found in that. Pick a screenshot that shows the lifts with their weights and reps, or paste it below.")
+  ui.imp = ws; const opts = LIFTS.map(l => [l.id, l.name]).sort((a, b) => a[1] < b[1] ? -1 : 1), many = ws.length > 8, sel = (id, attr) => `<select ${attr}><option value="">Leave this one out</option>${opts.map(([v, t]) => `<option value="${v}"${v === id ? ' selected' : ''}>${t}</option>`).join('')}</select>`
+  const names = [...new Map(ws.flatMap(w => w.items).map(i => [i.name, i])).values()], days = ws.map(w => w.d).filter(Boolean).sort()
+  open(`<h2>Does this look right?</h2>${many ? `<p>Found ${ws.length} workouts, ${nice(days[0])} to ${lower(days.at(-1))}. Check that each lift is matched to the right one.</p>${names.map((i, n) => `<label>${esc(i.name)}${sel(i.lift, `data-name="${n}"`)}</label>`).join('')}`
+    : `<p>Fix anything that was misread. Sets are weight x reps. Dumbbells count one hand.</p>${ws.map((w, a) => `<div class="imp"><label>${w.d && !w.guess ? 'Date' : 'No date in this one. What day was it?'}<input type="date" data-day="${a}" value="${w.d || TODAY()}" max="${TODAY()}"></label>${w.items.map((i, b) => `<div class="card"><small>${i.lift ? `Read as "${esc(i.name)}"` : `<b>Pick the lift for "${esc(i.name)}"</b>`}</small>${sel(i.lift, `data-lift="${a}.${b}" aria-label="Lift"`)}<input data-sets="${a}.${b}"${i.lost ? ' data-lost="1"' : ''} aria-label="Sets" placeholder="${i.sets.length ? '' : 'Couldn’t read the sets. Type 135x8, 135x8'}" autocomplete="off" autocapitalize="off" value="${esc(R.showSets(i.sets))}"><small class="bad" role="alert"></small></div>`).join('')}</div>`).join('')}`}
+  <button class="go wide" data-a="impsave">Save ${ws.length === 1 ? 'this workout' : `these ${ws.length} workouts`}</button><button class="link" data-a="import">Start over</button>`); if (!many) impCheck()
+}
+// Says what is wrong with a row, so a misread number is not saved quietly.
+function impCheck() {
+  let bad = null
+  sheet.querySelectorAll('[data-sets]').forEach(f => {
+    const id = sheet.querySelector(`[data-lift="${f.dataset.sets}"]`).value, l = E.LIFT[id], s = R.typedSets(f.value), ws = (s || []).map(x => x.w).filter(Boolean), out = f.nextElementSibling; let t = '', stop = false
+    if (!l) t = ''; else if (f.dataset.lost && f.value === f.defaultValue && s?.length) t = 'One row was hard to read, so a set may be missing.'; else if (!s?.length) { t = 'Write it like 135x8, 135x8'; stop = true } else if (l.unit !== 'bw' && s.some(x => x.w == null)) { t = 'Add the weight, like 135x8'; stop = true } else if (s.some(x => x.r > 50 && l.unit !== 'bw') || (ws.length && Math.max(...ws) > Math.min(...ws) * 3) || Math.max(0, ...ws) > 700 * Math.max(.3, l.r || 1)) t = 'This looks off. Is it right?'
+    out.textContent = t; if (stop) bad ||= f
+  })
+  return bad
+}
+function impSave() {
+  let rows; const names = [...new Set(ui.imp.flatMap(w => w.items).map(i => i.name))]
+  if (sheet.querySelector('[data-name]')) { const to = names.map((_, n) => sheet.querySelector(`[data-name="${n}"]`).value); rows = ui.imp.filter(w => w.d).map(w => ({ ...w, items: w.items.map(i => ({ lift: to[names.indexOf(i.name)], sets: i.sets })) })) }
+  else { const bad = impCheck(); if (bad) { bad.focus(); return bad.scrollIntoView({ block: 'center' }) } rows = ui.imp.map((w, a) => ({ ...w, d: sheet.querySelector(`[data-day="${a}"]`).value || TODAY(), items: w.items.map((i, b) => ({ lift: sheet.querySelector(`[data-lift="${a}.${b}"]`).value, sets: R.typedSets(sheet.querySelector(`[data-sets="${a}.${b}"]`).value) || [] })) })) }
+  rows = rows.map(w => ({ ...w, d: w.d > TODAY() ? TODAY() : w.d, items: w.items.filter(i => i.lift).map(i => ({ lift: i.lift, sets: i.sets.filter(s => s.w != null || E.LIFT[i.lift].unit === 'bw') })).filter(i => i.sets.length) })).filter(w => w.items.length)
+  const add = R.mergeDays(rows, S.list('workout')), ids = add.map(w => { const id = S.uid(), t = new Date(w.d + 'T12:00').getTime(); S.put('workout', id, { d: w.d, plan: E.likePlan(w.items.map(i => i.lift), profile().gymDays), place: 'gym', from: 'import', start: t, end: t, done: true, items: w.items.map(i => ({ slot: null, lift: i.lift, sets: i.sets.map(s => ({ w: s.w || 0, r: s.r, ok: 1 })) })) }); return id })
+  if (!ids.length) return open(rows.length ? '<h2>Already saved</h2><p>You have these workouts on those days, so nothing was added twice.</p>' : '<h2>Nothing to save</h2><p>Every lift was left out.</p>')
+  ui.impIds = ids; const c = { ...ctx('gym'), feel: '' }, done = [...new Set(add.flatMap(w => w.items).map(i => i.lift))], mine = ui.mine = E.useMine(c)
+  render(); open(`<h2>${ids.length === 1 ? 'Workout' : ids.length + ' workouts'} added</h2><p>Your next weights now come from what you really lifted.</p>${done.slice(0, 8).map(id => { const g = E.suggest(id, c); return `<div class="row"><span><b>${E.LIFT[id].name}</b><small>${g.why}</small></span><span class="num">${E.LIFT[id].unit === 'bw' ? g.r + ' reps' : `${g.w} × ${g.r}`}</span></div>` }).join('')}
+  ${mine.length ? `<h3 style="margin-top:20px">Keep your own lifts in the plan?</h3><p>${mine.map(x => `${E.LIFT[x.to].name} instead of ${low(E.LIFT[x.from].name)}.`).join(' ')}</p><button class="go wide" data-a="usemine">Use my lifts</button><button class="wide" data-a="close" style="margin-top:10px">Keep the plan as it is</button>` : '<button class="go wide" data-a="close">Done</button>'}<button class="link bad" data-a="impundo">Undo, take ${ids.length === 1 ? 'it' : 'them'} back out</button>`)
+}
+
 /* ---------- settings ---------- */
 function settings() {
   const u = S.status.user, T = E.targets(profile())
@@ -299,6 +345,9 @@ function render(keep) {
 }
 const readDials = () => { const w = $('#w'), r = $('#r'); if (w) ui.v.w = num(w.value) ?? ui.v.w; if (r) ui.v.r = Math.round(num(r.value) ?? ui.v.r) }
 const A = {
+  import: () => importSheet(), readtext: () => { const t = $('#ptext').value; if (t.trim()) review(R.readWorkouts(t, TODAY())) }, impsave: impSave,
+  impundo: () => { const ids = ui.impIds; ids.forEach(S.del); sheet.close(); render(); toast('Taken back out', () => ids.forEach(S.undel)) },
+  usemine: () => { const was = prefs(); ui.mine.forEach(x => setSpot(x.slot, x.to)); sheet.close(); render(); toast('Your lifts are in the plan', () => S.put('prefs', 'prefs', was)) },
   close: () => sheet.close(), settings, tab: k => { ui.tab = k; ui.foodDay = TODAY(); render(false) }, moreideas: () => { ui.idea += 3; render() }, allpast: () => { ui.allPast = 1; render() },
   preview: previewSheet, show: showLift, edit: editSheet, tour,
   usual: k => { if (+k) localStorage.usual = TODAY(); else delete localStorage.usual; render(); if (sheet.open) sheet.close() },
@@ -358,7 +407,7 @@ document.addEventListener('click', e => {
   const b = e.target.closest('[data-a]'); if (!b) return; const [a, ...args] = b.dataset.a.split(':'); A[a]?.(...args)
 })
 document.addEventListener('input', e => { if (e.target.id === 'q') $('#res').innerHTML = results(e.target.value); if (e.target.id === 'x') { ui.x = num(e.target.value) || 0; xsum() } })
-document.addEventListener('change', e => { if (e.target.id === 'liftsel') { ui.chart = e.target.value; render() } if (e.target.id === 'w') { readDials(); render() } const k = e.target.dataset.say, v = e.target.value; if (k === 'place') { if (v === 'home') localStorage.home = TODAY(); else delete localStorage.home } else if (k) localStorage[k] = v === (k === 'time' ? String(profile().minutes || 60) : 'good') ? '' : `${TODAY()}|${v}`; if (k) { e.target.blur(); render() } })
+document.addEventListener('change', e => { if (e.target.id === 'pics') return readPics(e.target.files); if (e.target.id === 'pfile') { e.target.files[0]?.text().then(t => review(R.readWorkouts(t, TODAY()))); return } if (e.target.matches('[data-lift],[data-sets]')) return impCheck(); if (e.target.id === 'liftsel') { ui.chart = e.target.value; render() } if (e.target.id === 'w') { readDials(); render() } const k = e.target.dataset.say, v = e.target.value; if (k === 'place') { if (v === 'home') localStorage.home = TODAY(); else delete localStorage.home } else if (k) localStorage[k] = v === (k === 'time' ? String(profile().minutes || 60) : 'good') ? '' : `${TODAY()}|${v}`; if (k) { e.target.blur(); render() } })
 document.addEventListener('submit', async e => {
   e.preventDefault(); const f = e.target, v = n => f.elements[n]?.value.trim(), k = f.dataset.f
   if (k === 'quiz') { const err = readQuiz(f); if (err) return toast(err); if (++ui.q < Q.length) return render(false); const d = ui.draft, had = profile(), wt = !had || had.weight !== d.weight; ui.draft = null; ui.q = 0; ui.tab = 'today'; S.put('profile', 'profile', d); if (wt) S.put('weight', 'weight-' + TODAY(), { d: TODAY(), w: d.weight }); return render(false) }
