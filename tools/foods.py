@@ -1,5 +1,5 @@
 """Builds the food list for search. python3 -I tools/foods.py <us.tsv from the Open Food Facts export> <folder with USDA SR28 ABBREV.txt and FOOD_DES.txt> <out>
-Each line: name, portion, calories, protein, carbs, fat, popularity (USDA basics have none)."""
+Each line: name, portion, calories, protein, carbs, fat, popularity (USDA basics have none), with a c after it for anything sold at Costco."""
 import csv, re, sys, math
 csv.field_size_limit(10**9)
 off, usda, out = sys.argv[1:4]
@@ -46,16 +46,19 @@ for x in R[1:]:
     else: per = re.sub(r'\s+', ' ', d['serving_size']).strip().lower() or f'{g:g} g'; per = re.sub(r'^(\d+)\.0+\b', r'\1', per); per = per if len(per) <= 34 else f'{g:g} g'
     per = re.sub(r'\b(\d+)\.0+ ?(g|ml)\b', r'\1 \2', re.sub(r'(\d)(g|ml|oz)\b', r'\1 \2', per))
     per = re.sub(r'\b(?:onz(?:a|as|s)?|oza|ozs)\b', 'oz', per); per = re.sub(r'^0?\.(25|5|75|33|333|67|667|125)\b', lambda m: {'25': '1/4', '5': '1/2', '75': '3/4', '33': '1/3', '333': '1/3', '67': '2/3', '667': '2/3', '125': '1/8'}[m[1]], per); per = re.sub(r'^(.+) \(\1\)$', r'\1', per)
-    b = d['brands'].split(',')[0].strip(); b = b if len(b) <= 28 and not re.search(r'compan|\binc\b|\bllc\b|corp', b, re.I) else ''
+    per = re.sub(r'^\d+ (\d+ oz)\b', r'\1', per).replace('lata drenada', 'can drained'); per = re.sub(r'\d+\.\d{2,}(?= (?:g|ml)\b)', lambda m: r0(float(m[0])), per)
+    b = d['brands'].split(',')[0].strip(); b = b.strip(' -:.'); b = b if len(b) <= 28 and not re.search(r'compan|\binc\b|\bllc\b|corp', b, re.I) else ''
     case = lambda s: s.title().replace("'S", "'s").replace('’S', '’s') if s.isupper() or s.islower() else re.sub(r'\b[A-Z]{4,}\b', lambda m: m[0].title(), s)
+    costco = bool(re.search('costco|kirkland', d.get('stores', '') + d['brands'] + d['product_name'], re.I))
+    if costco: n = re.sub(r'^(?:costco|kirkland(?: signature)?)\s*[:,-]?\s+(?=\S{3})', '', n, flags=re.I); b = 'Kirkland' if re.search('kirkland', d['brands'] + d['product_name'], re.I) else b
     n, b = case(n), case(b); full = n if not b or re.sub(r'\W', '', b.lower()) in re.sub(r'\W', '', n.lower()) else f'{b} {n}'
-    s = num(d['unique_scans_n']) or 0; m = g / 100; v = (k*m, p*m, c*m, f*m); key = (re.sub(r'\W', '', full.lower()), round(v[0] / 15), round(v[1] / 3)); o = got.get(key)
-    if o is None: got[key] = [full, per, *v, s]
+    s = num(d['unique_scans_n']) or 0; m = g / 100; v = (k*m, p*m, c*m, f*m); key = (re.sub(r'\W', '', full.lower()), round(v[0] / 15), round(v[1] / 3)) if not costco else ('c', re.sub(r'\b(?:kirkland|signature|costco|made|with|w|and|organic)\b|\W', '', full.lower()) + ('organic' if 'organic' in full.lower() else ''), round(k / 40)); o = got.get(key)
+    if o is None: got[key] = [full, per, *v, s, costco]
     else:
         if s > o[6]: o[:6] = [full, per, *v]
         o[6] += s
 items = sorted(got.values(), key=lambda x: (-x[6], len(x[0]))); most = int(sys.argv[4]) if len(sys.argv) > 4 else 60000
-kept = [x for x in items if x[6] >= 1][:most]
-rows += [(*x[:6], r0(min(99, 10 * math.log2(1 + x[6])))) for x in kept]
+kept = [x for x in items if x[6] >= 1 and not x[7]][:most]; club = [x for x in items if x[7]]
+rows += [(*x[:6], r0(min(99, 10 * math.log2(1 + x[6]))) + ('c' if x[7] else '')) for x in club + kept]
 open(out, 'w', encoding='utf-8').write('\n'.join('\t'.join((x[0].replace('\t', ' '), x[1].replace('\t', ' '), *(r0(v) for v in x[2:6]), x[6])) for x in rows))
-print('USDA', nu, 'products', len(kept), 'of', len(items))
+print('Costco', len(club), 'USDA', nu, 'products', len(kept), 'of', len(items))

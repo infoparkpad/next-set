@@ -195,14 +195,14 @@ function eat(f, x = 1, meal = mealNow(), d = ui.foodDay) {
   const sid = slug(f.name), old = S.get(sid); S.put('saved', sid, { name: f.name, per: f.per || '', kcal: f.kcal, p: f.p, c: f.c, f: f.f, code: f.code || old?.code || null, n: (old?.n || 0) + 1, meal, last: d })
   toast(`Added ${f.name}`, () => { S.del(id); old ? S.put('saved', sid, old) : S.del(sid) }); return id
 }
-const foodRow = (f, a, i) => `<button class="row" data-a="${a}:${i}"><span><b>${esc(f.name)}</b><small>${esc(f.per || '')}${f.x && f.x !== 1 ? ` × ${f.x}` : ''}${f.per ? ', ' : ''}${f.p} g protein</small></span><span class="num">${n0(f.kcal)}</span></button>`
+const foodRow = (f, a, i) => `<button class="row" data-a="${a}:${i}"><span><b>${esc(f.name)}</b><small>${f.costco && !/kirkland|costco/i.test(f.name) ? 'Costco, ' : ''}${esc(f.per || '')}${f.x && f.x !== 1 ? ` × ${f.x}` : ''}${f.per ? ', ' : ''}${f.p} g protein</small></span><span class="num">${n0(f.kcal)}</span></button>`
 let found = [], foodIx = null, foodGet = null
 // About 1 MB, loaded the first time the food screen opens and kept on the phone after that.
 const loadFoods = () => foodGet ||= fetch(__FOODS__).then(r => { if (!r.ok) throw Error(r.status); return r.text() }).then(t => { foodIx = F.index(t); const q = $('#q'); if (q?.value) $('#res').innerHTML = results(q.value) }).catch(e => { console.warn('food list', e); foodGet = null })
 function results(q) {
   const parsed = E.readFood(q), t = q.trim().toLowerCase()
   if (parsed) { found = [parsed]; return `<h2>Add this?</h2><div class="card">${foodRow({ ...parsed, per: `${parsed.c} g carbs, ${parsed.f} g fat` }, 'pickfood', 0)}</div>` }
-  const mine = saved(), got = t ? F.search(t, foodIx, [...mine, ...COMMON.filter(f => !mine.some(m => m.name === f.name))]) : null; found = got ? got.list : mine.slice(0, 8)
+  const mine = saved(), got = t ? F.search(t, foodIx, [...mine, ...COMMON.filter(f => !mine.some(m => m.name === f.name))], 30, prefs().costco !== false) : null; found = got ? got.list : mine.slice(0, 8)
   return t ? `<div class="card" style="margin-top:12px">${got.close && found.length ? '<p class="mute">No exact match. These are the closest.</p>' : ''}${found.map((f, i) => foodRow(f, 'pickfood', i)).join('') || (foodIx ? '<p class="mute">Nothing by that name. Scan it, or type the numbers in.</p>' : '<p class="mute">Loading the food list…</p>')}</div>` : found.length ? `<h2>Your usuals</h2><div class="card">${found.map((f, i) => foodRow(f, 'quick', i)).join('')}</div><small>One tap adds it. To change the amount, tap it in the list below.</small>` : ''
 }
 function vFood() {
@@ -331,6 +331,7 @@ function impSave() {
 function settings() {
   const u = S.status.user, T = E.targets(profile())
   open(`<h2>Settings</h2><h3>Your targets</h3><p>${n0(T.kcal)} calories, ${T.p} g protein, ${T.c} g carbs, ${T.f} g fat.</p><button class="wide" data-a="requiz">Change my answers</button>
+  <h2 style="margin-top:28px">Food search</h2><button class="wide" data-a="costco" aria-pressed="${prefs().costco !== false}">Costco foods first: ${prefs().costco !== false ? 'on' : 'off'}</button>
   <h2 style="margin-top:28px">Backup</h2>${u ? `<p>Signed in as ${esc(u.email)}. ${S.status.state === 'error' ? S.status.error : S.waiting() ? `${S.waiting()} changes waiting to be sent.` : 'Everything is backed up.'}</p><button class="wide" data-a="signout">Sign out</button>` : `<p>Everything is only on this phone right now. Make an account so you can't lose it.</p><button class="go wide" data-a="account">Turn on backup</button>`}
   <h2 style="margin-top:28px">Steps from your iPhone</h2>${u ? '<p>A Shortcut can send your steps here on its own.</p><button class="wide" data-a="stepsetup">Set it up</button>' : '<p>Turn on backup first, then your phone can send steps on its own.</p>'}
   <h2 style="margin-top:28px">Help</h2><button class="wide" data-a="tour">How this app works</button><h2 style="margin-top:28px">Your data</h2><button class="wide" data-a="export">Download a copy</button><p style="margin-top:20px"><small>General fitness information, not medical advice. 3D exercises by talktofit-3d-exercises and gym3d. <a href="licenses.txt" style="color:var(--act)">Licenses</a>. Food data from Open Food Facts.</small></p>`)
@@ -361,6 +362,7 @@ const A = {
   impundo: () => { const ids = ui.impIds; ids.forEach(S.del); sheet.close(); render(); toast('Taken back out', () => ids.forEach(S.undel)) },
   usemine: () => { const was = prefs(); ui.mine.forEach(x => setSpot(x.slot, x.to)); sheet.close(); render(); toast('Your lifts are in the plan', () => S.put('prefs', 'prefs', was)) },
   nudge: (a, id) => { const was = prefs(), n = E.nudges(E.session(E.today(ctx(), atHome()).plan, planCtx('A')), planCtx('A')), x = [n.up, n.form].find(y => y?.lift === id); if (!x) return render(); S.put('prefs', 'prefs', { ...was, nudge: { ...was.nudge, [id]: { a, d: TODAY(), from: x.now, ...(a === 'up' || a === 'light' ? { w: x.w } : {}) } } }); render(); toast({ up: `${x.w} it is.`, no: `Staying at ${x.now}`, good: "Good. I won't ask again for a while.", light: `${x.w} today. Slow and clean.` }[a], () => S.put('prefs', 'prefs', was)) },
+  costco: () => { S.put('prefs', 'prefs', { ...prefs(), costco: prefs().costco === false }); settings() },
   close: () => sheet.close(), settings, tab: k => { ui.tab = k; ui.foodDay = TODAY(); render(false) }, moreideas: () => { ui.idea += 3; render() }, allpast: () => { ui.allPast = 1; render() },
   preview: previewSheet, show: showLift, edit: editSheet, tour,
   usual: k => { if (+k) localStorage.usual = TODAY(); else delete localStorage.usual; render(); if (sheet.open) sheet.close() },

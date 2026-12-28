@@ -6,3 +6,9 @@ test('a brand and a product that do not go together shows both', () => { const r
 test('typos', () => { assert.match(top('chobanni')[0], /chobani/i); assert.ok(top('avacado').some(n => /avocado/i.test(n)), top('avacado').join()); assert.match(top('bananna')[0], /banana/i) })
 test('nonsense finds nothing, and it works before the list has loaded', () => { assert.deepEqual(top('zzzxq'), []); assert.equal(search('grapes', null, COMMON).list[0].name, 'Grapes'); assert.deepEqual(search('  ', ix).list, []) })
 test('every row is usable', () => { assert.ok(ix.rows.length > 50000); for (const l of ix.rows) { const x = l.split('\t'); assert.equal(x.length, 7, l); assert.ok(x[0] && x[1] && x.slice(2, 6).every(v => /^\d+$/.test(v)), l) } })
+test('Costco foods move up, but not past the plain basics', () => {
+  const at = (q, on) => search(q, ix, COMMON, 5, on).list
+  for (const q of ['greek yogurt', 'eggs', 'muffin', 'granola', 'almonds', 'salmon']) assert.ok(at(q, true).some(f => f.costco), q + ': ' + at(q, true).map(f => f.name).join())
+  assert.equal(at('clementine', true)[0].name, 'Clementine'); assert.equal(at('eggs', true)[0].name, 'Egg, large'); assert.match(at('chobani', true)[0].name, /chobani/i)
+  assert.ok(at('costco pizza', true).every(f => f.costco)); assert.match(at('big mac', true)[0].name, /big mac/i)
+})
