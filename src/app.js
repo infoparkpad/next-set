@@ -1,6 +1,7 @@
 import * as S from './store.js'
 import * as E from './engine.js'
 import { COMMON } from './foods.js'
+import * as F from './search.js'
 import { LIFTS } from './lifts.js'
 import * as R from './import.js'
 const $ = s => document.querySelector(s), view = $('#view'), tabs = $('#tabs'), sheet = $('#sheet'), toastEl = $('#toast')
@@ -195,14 +196,17 @@ function eat(f, x = 1, meal = mealNow(), d = ui.foodDay) {
   toast(`Added ${f.name}`, () => { S.del(id); old ? S.put('saved', sid, old) : S.del(sid) }); return id
 }
 const foodRow = (f, a, i) => `<button class="row" data-a="${a}:${i}"><span><b>${esc(f.name)}</b><small>${esc(f.per || '')}${f.x && f.x !== 1 ? ` × ${f.x}` : ''}${f.per ? ', ' : ''}${f.p} g protein</small></span><span class="num">${n0(f.kcal)}</span></button>`
-let found = []
+let found = [], foodIx = null, foodGet = null
+// About 1 MB, loaded the first time the food screen opens and kept on the phone after that.
+const loadFoods = () => foodGet ||= fetch(__FOODS__).then(r => { if (!r.ok) throw Error(r.status); return r.text() }).then(t => { foodIx = F.index(t); const q = $('#q'); if (q?.value) $('#res').innerHTML = results(q.value) }).catch(e => { console.warn('food list', e); foodGet = null })
 function results(q) {
-  const parsed = E.readFood(q), t = q.trim().toLowerCase(), hit = f => t.split(/\s+/).every(w => f.name.toLowerCase().includes(w))
+  const parsed = E.readFood(q), t = q.trim().toLowerCase()
   if (parsed) { found = [parsed]; return `<h2>Add this?</h2><div class="card">${foodRow({ ...parsed, per: `${parsed.c} g carbs, ${parsed.f} g fat` }, 'pickfood', 0)}</div>` }
-  const mine = saved(); found = t ? [...mine.filter(hit), ...COMMON.filter(hit).filter(f => !mine.some(m => m.name === f.name))].slice(0, 30) : mine.slice(0, 8)
-  return t ? `<div class="card" style="margin-top:12px">${found.map((f, i) => foodRow(f, 'pickfood', i)).join('') || '<p class="mute">Nothing by that name. Scan it, or type the numbers in.</p>'}</div>` : found.length ? `<h2>Your usuals</h2><div class="card">${found.map((f, i) => foodRow(f, 'quick', i)).join('')}</div><small>One tap adds it. To change the amount, tap it in the list below.</small>` : ''
+  const mine = saved(), got = t ? F.search(t, foodIx, [...mine, ...COMMON.filter(f => !mine.some(m => m.name === f.name))]) : null; found = got ? got.list : mine.slice(0, 8)
+  return t ? `<div class="card" style="margin-top:12px">${got.close && found.length ? '<p class="mute">No exact match. These are the closest.</p>' : ''}${found.map((f, i) => foodRow(f, 'pickfood', i)).join('') || (foodIx ? '<p class="mute">Nothing by that name. Scan it, or type the numbers in.</p>' : '<p class="mute">Loading the food list…</p>')}</div>` : found.length ? `<h2>Your usuals</h2><div class="card">${found.map((f, i) => foodRow(f, 'quick', i)).join('')}</div><small>One tap adds it. To change the amount, tap it in the list below.</small>` : ''
 }
 function vFood() {
+  loadFoods()
   const c = ctx(), d = ui.foodDay, T = E.targets(c.profile), foods = c.foods.filter(f => f.d === d).sort((a, b) => a.t - b.t), t = E.sumFood(foods), y = E.addDays(d, -1)
   return `<div class="top"><h1>Food</h1><button class="ico" data-a="foodday:-1" aria-label="Day before">${I.prev}</button><b>${nice(d)}</b><button class="ico" data-a="foodday:1" aria-label="Day after" ${d >= TODAY() ? 'disabled' : ''}>${I.next}</button></div>
   <div class="card"><span class="num" style="font-size:40px;font-weight:700;line-height:1">${n0(t.kcal)}</span> <span class="mute">of ${n0(T.kcal)} calories</span>${macro('Protein', t.p, T.p)}${macro('Carbs', t.c, T.c)}${macro('Fat', t.f, T.f)}</div>
@@ -415,7 +419,7 @@ document.addEventListener('click', e => {
   const c = e.target.closest('[data-chips] button'); if (c) { const box = c.parentNode; if ('many' in box.dataset) c.setAttribute('aria-pressed', c.getAttribute('aria-pressed') !== 'true'); else box.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', b === c)); return }
   const b = e.target.closest('[data-a]'); if (!b) return; const [a, ...args] = b.dataset.a.split(':'); A[a]?.(...args)
 })
-document.addEventListener('input', e => { if (e.target.id === 'q') $('#res').innerHTML = results(e.target.value); if (e.target.id === 'x') { ui.x = num(e.target.value) || 0; xsum() } })
+document.addEventListener('input', e => { if (e.target.id === 'q') { clearTimeout(ui.qt); ui.qt = setTimeout(() => { const q = $('#q'); if (q) $('#res').innerHTML = results(q.value) }, 90) } if (e.target.id === 'x') { ui.x = num(e.target.value) || 0; xsum() } })
 document.addEventListener('change', e => { if (e.target.id === 'pics') return readPics(e.target.files); if (e.target.id === 'pfile') { e.target.files[0]?.text().then(t => review(R.readWorkouts(t, TODAY()))); return } if (e.target.matches('[data-lift],[data-sets]')) return impCheck(); if (e.target.id === 'liftsel') { ui.chart = e.target.value; render() } if (e.target.id === 'w') { readDials(); render() } const k = e.target.dataset.say, v = e.target.value; if (k === 'place') { if (v === 'home') localStorage.home = TODAY(); else delete localStorage.home } else if (k) localStorage[k] = v === (k === 'time' ? String(profile().minutes || 60) : 'good') ? '' : `${TODAY()}|${v}`; if (k) { e.target.blur(); render() } })
 document.addEventListener('submit', async e => {
   e.preventDefault(); const f = e.target, v = n => f.elements[n]?.value.trim(), k = f.dataset.f

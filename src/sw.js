@@ -3,7 +3,7 @@ self.addEventListener('install', e => e.waitUntil(caches.open(V).then(c => c.add
 self.addEventListener('activate', e => e.waitUntil(caches.keys().then(k => Promise.all(k.filter(x => x.startsWith('app-') && x !== V).map(x => caches.delete(x)))).then(() => self.clients.claim())))
 self.addEventListener('fetch', e => {
   const u = new URL(e.request.url); if (e.request.method !== 'GET' || u.origin !== location.origin) return
-  // 3D files and the picture reader never change, so keep each one after its first use. The rest comes from the saved app.
-  if (['3d/', 'ocr/'].some(d => u.pathname.startsWith(new URL(d, self.registration.scope).pathname))) return e.respondWith(caches.open('3d-1').then(async c => { const hit = await c.match(u.pathname); if (hit) return hit; const r = await fetch(e.request); if (r.ok) c.put(u.pathname, r.clone()); return r }))
+  // 3D files, the picture reader and each food list never change, so keep each one after its first use. The rest comes from the saved app.
+  if (['3d/', 'ocr/', 'food/'].some(d => u.pathname.startsWith(new URL(d, self.registration.scope).pathname))) return e.respondWith(caches.open('3d-1').then(async c => { const hit = await c.match(u.pathname); if (hit) return hit; const r = await fetch(e.request); if (r.ok) { if (u.pathname.includes('/food/')) for (const k of await c.keys()) if (new URL(k.url).pathname.includes('/food/')) c.delete(k); c.put(u.pathname, r.clone()) } return r }))
   e.respondWith(caches.match(e.request.mode === 'navigate' ? self.registration.scope : e.request).then(hit => hit || fetch(e.request)))
 })

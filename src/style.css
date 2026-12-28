@@ -48,3 +48,5 @@ h1.plan{font-size:46px;line-height:.95;margin-bottom:6px}h3.plan{font:700 28px/1
 .pick{display:grid;place-items:center;position:relative;min-height:50px;border-radius:6px;background:var(--ink);color:var(--bg);margin:0 0 8px}.pick.plain{background:none;color:inherit;border:1px solid var(--mute);min-height:46px;margin:0}.pick input{position:absolute;inset:0;height:100%;margin:0;opacity:0}.pick:focus-within{outline:3px solid var(--act);outline-offset:2px}.pick:has(:disabled){opacity:.5}
 .imp{border-top:1px solid var(--line);padding-top:16px;margin-top:18px}.imp select{margin:4px 0 6px}small.bad:empty{display:none}
 .ask{border-top:1px solid var(--line);padding:14px 0 16px}.ask h3{margin:0 0 4px}.ask p{margin:0 0 10px}
+/* While searching, results move up so the keyboard doesn't cover them. */
+main:has(#q:not(:placeholder-shown)):has(#res .row) :is(.top,.top+.card,#q+.two,[data-a=photo],#res~*){display:none}

@@ -42,6 +42,15 @@ Beef jerky|1 oz|80|11|6|1
 Banana|1 medium|105|1|27|0
 Apple|1 medium|95|0|25|0
 Orange|1 medium|62|1|15|0
+Clementine|1 fruit|35|1|9|0
+Strawberries|1 cup|49|1|12|0
+Blueberries|1 cup|84|1|21|0
+Pineapple|1 cup|82|1|22|0
+Watermelon|1 cup|46|1|11|0
+Peach|1 medium|59|1|14|0
+Pear|1 medium|101|1|27|0
+Spinach, raw|1 cup|7|1|1|0
+Bell pepper|1 medium|31|1|7|0
 Berries|1 cup|80|1|20|0
 Grapes|1 cup|104|1|27|0
 Avocado|1/2|120|1|6|11
