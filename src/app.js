@@ -196,23 +196,27 @@ function eat(f, x = 1, meal = mealNow(), d = ui.foodDay) {
   toast(`Added ${f.name}`, () => { S.del(id); old ? S.put('saved', sid, old) : S.del(sid) }); return id
 }
 const foodRow = (f, a, i) => `<button class="row" data-a="${a}:${i}"><span><b>${esc(f.name)}</b><small>${f.costco && !/kirkland|costco/i.test(f.name) ? 'Costco, ' : ''}${esc(f.per || '')}${f.x && f.x !== 1 ? ` × ${f.x}` : ''}${f.per ? ', ' : ''}${f.p} g protein</small></span><span class="num">${n0(f.kcal)}</span></button>`
-let found = [], foodIx = null, foodGet = null
+const addRow = (name, small, kcal, a) => `<div class="again"><span><b>${esc(name)}</b><small>${esc(small)}</small></span><span class="num">${n0(kcal)}</span><button data-a="${a}" aria-label="Add ${esc(name)}">Add</button></div>`
+let found = [], quick = [], foodIx = null, foodGet = null
 // About 1 MB, loaded the first time the food screen opens and kept on the phone after that.
 const loadFoods = () => foodGet ||= fetch(__FOODS__).then(r => { if (!r.ok) throw Error(r.status); return r.text() }).then(t => { foodIx = F.index(t); const q = $('#q'); if (q?.value) $('#res').innerHTML = results(q.value) }).catch(e => { console.warn('food list', e); foodGet = null })
 function results(q) {
   const parsed = E.readFood(q), t = q.trim().toLowerCase()
   if (parsed) { found = [parsed]; return `<h2>Add this?</h2><div class="card">${foodRow({ ...parsed, per: `${parsed.c} g carbs, ${parsed.f} g fat` }, 'pickfood', 0)}</div>` }
-  const mine = saved(), got = t ? F.search(t, foodIx, [...mine, ...COMMON.filter(f => !mine.some(m => m.name === f.name))], 30, prefs().costco !== false) : null; found = got ? got.list : mine.slice(0, 8)
-  return t ? `<div class="card" style="margin-top:12px">${got.close && found.length ? '<p class="mute">No exact match. These are the closest.</p>' : ''}${found.map((f, i) => foodRow(f, 'pickfood', i)).join('') || (foodIx ? '<p class="mute">Nothing by that name. Scan it, or type the numbers in.</p>' : '<p class="mute">Loading the food list…</p>')}</div>` : found.length ? `<h2>Your usuals</h2><div class="card">${found.map((f, i) => foodRow(f, 'quick', i)).join('')}</div><small>One tap adds it. To change the amount, tap it in the list below.</small>` : ''
+  const mine = saved(), got = t ? F.search(t, foodIx, [...mine, ...COMMON.filter(f => !mine.some(m => m.name === f.name))], 30, prefs().costco !== false) : null; found = got ? got.list : []
+  return t ? `<div class="card" style="margin-top:12px">${got.close && found.length ? '<p class="mute">No exact match. These are the closest.</p>' : ''}${found.map((f, i) => foodRow(f, 'pickfood', i)).join('') || (foodIx ? '<p class="mute">Nothing by that name. Scan it, or type the numbers in.</p>' : '<p class="mute">Loading the food list…</p>')}</div>` : ''
 }
 function vFood() {
   loadFoods()
-  const c = ctx(), d = ui.foodDay, T = E.targets(c.profile), foods = c.foods.filter(f => f.d === d).sort((a, b) => a.t - b.t), t = E.sumFood(foods), y = E.addDays(d, -1)
+  const c = ctx(), d = ui.foodDay, T = E.targets(c.profile), foods = c.foods.filter(f => f.d === d).sort((a, b) => a.t - b.t), t = E.sumFood(foods), y = E.addDays(d, -1), day = /day$/i.test(nice(d)) && !/ /.test(nice(d)) ? nice(d).toLowerCase() : nice(d)
+  const before = MEALS.map((m, k) => [m, k, c.foods.filter(x => x.d === y && x.meal === k)]).filter(([, k, f]) => f.length && !foods.some(x => x.meal === k))
+  quick = saved().filter(f => !foods.some(x => x.name === f.name)).slice(0, 6)
   return `<div class="top"><h1>Food</h1><button class="ico" data-a="foodday:-1" aria-label="Day before">${I.prev}</button><b>${nice(d)}</b><button class="ico" data-a="foodday:1" aria-label="Day after" ${d >= TODAY() ? 'disabled' : ''}>${I.next}</button></div>
   <div class="card"><span class="num" style="font-size:40px;font-weight:700;line-height:1">${n0(t.kcal)}</span> <span class="mute">of ${n0(T.kcal)} calories</span>${macro('Protein', t.p, T.p)}${macro('Carbs', t.c, T.c)}${macro('Fat', t.f, T.f)}</div>
   <input id="q" type="search" placeholder="Search, or paste an estimate" aria-label="Search foods, or paste an estimate" autocomplete="off"><div class="two" style="margin-top:10px"><button class="go" data-a="photo">Take a photo</button><button data-a="scan">Scan barcode</button></div><button class="link" data-a="type">Type the numbers instead</button>
   <div id="res">${results('')}</div>
-  ${MEALS.map((m, k) => { const f = foods.filter(x => x.meal === k), had = c.foods.filter(x => x.d === y && x.meal === k); return !f.length && !had.length ? '' : `<h2>${m}</h2><div class="card">${f.map(x => foodRow(x, 'editfood', x.id)).join('')}${!f.length ? `<button class="link" data-a="copy:${k}">Same as ${d === TODAY() ? 'yesterday' : 'the day before'} (${n0(E.sumFood(had).kcal)} calories)</button>` : ''}${f.length > 1 ? `<button class="link" data-a="savemeal:${k}">Save as one meal</button>` : ''}</div>` }).join('')}`
+  <section class="part"><h2>${d === TODAY() ? 'Eaten today' : `Eaten ${day}`}</h2>${foods.length ? `<p class="mute">These count. Tap one to change or delete it.</p>${MEALS.map((m, k) => { const f = foods.filter(x => x.meal === k); return f.length ? `<h3 class="meal"><span>${m}</span>${f.length > 1 ? `<span class="mute">${n0(E.sumFood(f).kcal)} calories</span>` : ''}</h3>${f.map(x => foodRow(x, 'editfood', x.id)).join('')}${f.length > 1 ? `<button class="link" data-a="savemeal:${k}">Save as one meal</button>` : ''}` : '' }).join('')}` : `<p class="mute">Nothing logged.</p>`}</section>
+  ${before.length || quick.length ? `<section class="part"><h2>Add again</h2><p class="mute">Foods you've had before. These don't count until you tap Add.</p>${before.map(([m, k, f]) => addRow(`${d === TODAY() ? "Yesterday's" : "The day before's"} ${m.toLowerCase()}`, f.map(x => x.name).join(', '), E.sumFood(f).kcal, `copy:${k}`)).join('')}${quick.map((f, i) => addRow(f.name, `${f.per ? f.per + ', ' : ''}${f.p} g protein`, f.kcal, `quick:${i}`)).join('')}</section>` : ''}`
 }
 function amountSheet(f, edit) {
   ui.f = f; ui.x = edit?.x || 1; ui.edit = edit
@@ -472,7 +476,7 @@ const A = {
   keyoff: () => { localStorage.removeItem('gemini-key'); localStorage.removeItem('gemini-model'); settings() }, keyset: () => keySheet(),
   byhand: () => { ui.copy = { ask: ASK }; open(`<h2>Ask Claude in a chat</h2><p>Send Claude a photo of your plate with this message:</p><code>${ASK}</code><button class="wide" data-a="copytext:ask">Copy message</button><p style="margin-top:14px">Then paste the reply into the search box here. Photo estimates often come out low, so mention oil, butter and sauces.</p>`) },
   copytext: async k => { try { await navigator.clipboard.writeText(ui.copy[k]); toast('Copied') } catch { toast('Press and hold the text to copy it') } },
-  quick: i => { eat(found[i]); render() }, pickfood: i => amountSheet(found[i]), editfood: id => { const f = S.get(id), x = f.x || 1; amountSheet({ name: f.name, per: f.per, kcal: f.kcal / x, p: f.p / x, c: f.c / x, f: f.f / x }, f) },
+  quick: i => { eat(quick[i]); render() }, pickfood: i => amountSheet(found[i]), editfood: id => { const f = S.get(id), x = f.x || 1; amountSheet({ name: f.name, per: f.per, kcal: f.kcal / x, p: f.p / x, c: f.c / x, f: f.f / x }, f) },
   dx: d => { ui.x = Math.max(.25, (num($('#x').value) ?? ui.x) + d * (ui.x < 1 || (ui.x === 1 && d < 0) ? .25 : .5)); $('#x').value = ui.x; xsum() },
   addfood: () => { const meal = +picked(sheet, 'meal'), f = ui.f, x = ui.x = num($('#x').value) || 1, e = ui.edit; if (e) S.put('food', e.id, { ...e, x, meal, kcal: Math.round(f.kcal * x), p: Math.round(f.p * x), c: Math.round(f.c * x), f: Math.round(f.f * x) }); else eat(f, x, meal); sheet.close(); render() },
   delfood: () => { const id = ui.edit.id; S.del(id); sheet.close(); render(); toast('Deleted', () => S.undel(id)) },
