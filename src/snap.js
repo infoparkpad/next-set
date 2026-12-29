@@ -68,7 +68,7 @@ export function total(r) {
 }
 /** Best first. Pro models are left out: they cost money on a key with billing. */
 export function order(names, last) {
-  const ver = n => +(n.match(/gemini-(\d+(?:\.\d+)?)/)?.[1] || 0), rank = n => n === last ? 0 : n === 'gemini-flash-latest' ? 1 : /flash/.test(n) && !/lite/.test(n) ? 2 : /lite/.test(n) ? 3 : 4
+  const ver = n => +(n.match(/gemini-(\d+(?:\.\d+)?)/)?.[1] || 0), rank = n => n === last && !/lite/.test(n) ? 0 : n === 'gemini-flash-latest' ? 1 : /flash/.test(n) && !/lite/.test(n) ? 2 : /lite/.test(n) ? 3 : 4
   return names.filter(n => /^gemini-/.test(n) && !/pro|ultra|image|tts|audio|live|embed|robot|computer|dialog|research|omni/.test(n)).sort((a, b) => rank(a) - rank(b) || ver(b) - ver(a) || a.length - b.length)
 }
 async function call(path, key, body, signal) {
@@ -81,34 +81,47 @@ export async function models(key, signal) {
   if (badKey(r) || r.status === 403) throw Object.assign(new Oops("Google didn't accept that key. Copy it again and paste the whole thing."), { key: true }); if (!r.ok) throw new Oops('Google is having trouble right now. Try again in a minute.')
   return (r.j.models || []).filter(m => (m.supportedGenerationMethods || []).includes('generateContent')).map(m => m.name.replace('models/', ''))
 }
-/** Reads the answer as it is written. A phone drops a connection that stays silent for about a minute, so the model's thinking is streamed too and thrown away here. */
-async function ask(m, key, body, signal, wait) {
-  const ctl = new AbortController(), stop = () => ctl.abort(); let timer = setTimeout(stop, wait); signal?.addEventListener('abort', stop)
+/** Reads the answer as it is written. Thinking is streamed too, because a phone drops a connection that stays silent. */
+async function ask(m, key, body, signal, live) {
   try {
-    const r = await fetch(`${API}models/${m}:streamGenerateContent?alt=sse`, { method: 'POST', headers: { 'x-goog-api-key': key, 'content-type': 'application/json' }, body, signal: ctl.signal, referrerPolicy: 'origin' })
+    const r = await fetch(`${API}models/${m}:streamGenerateContent?alt=sse`, { method: 'POST', headers: { 'x-goog-api-key': key, 'content-type': 'application/json' }, body, signal, referrerPolicy: 'origin' })
     if (!r.ok) return { status: r.status, why: await r.text().catch(() => '') }
-    const read = r.body.getReader(), dec = new TextDecoder(); let buf = '', text = '', blocked = false
-    const eat = l => { if (!l.startsWith('data:')) return; let j; try { j = JSON.parse(l.slice(5)) } catch { return } const c = j.candidates?.[0]; for (const p of c?.content?.parts || []) if (!p.thought) text += p.text || ''; if (j.promptFeedback?.blockReason || c?.finishReason === 'SAFETY') blocked = true }
-    for (;;) { const { done, value } = await read.read(); clearTimeout(timer); timer = setTimeout(stop, wait); buf += done ? '\n' : dec.decode(value, { stream: true }); const ls = buf.split(/\r?\n/); buf = ls.pop(); ls.forEach(eat); if (done) break }
-    return { status: 200, text, blocked }
-  } catch (e) { if (signal?.aborted) throw e; return { status: 0, why: e.name === 'AbortError' ? 'no answer' : e.message } } finally { clearTimeout(timer); signal?.removeEventListener('abort', stop) }
+    const read = r.body.getReader(), dec = new TextDecoder(); let buf = '', text = '', blocked = false, end = false
+    const eat = l => { if (!l.startsWith('data:')) return; let j; try { j = JSON.parse(l.slice(5)) } catch { return } const c = j.candidates?.[0]; for (const p of c?.content?.parts || []) if (p.thought) live(1); else if (p.text) { text += p.text; live(2) } if (c?.finishReason) end = true; if (j.promptFeedback?.blockReason || c?.finishReason === 'SAFETY') blocked = end = true }
+    while (!end) { const { done, value } = await read.read(); buf += done ? '\n' : dec.decode(value, { stream: true }); const ls = buf.split(/\r?\n/); buf = ls.pop(); ls.forEach(eat); if (done) break }
+    read.cancel().catch(() => {}); return { status: 200, text, blocked }
+  } catch (e) { return { status: 0, why: e.message } }
 }
-export async function guess({ key, pics, facts, last, signal, wait = 50000 }) {
+/** Asks the best model first. If it hasn't finished after a while, a quicker one starts alongside it, and the first good answer wins. */
+export async function guess({ key, pics, facts, last, signal, step = 20000, limit = 100000, live = () => {} }) {
   const contents = [{ role: 'user', parts: [...pics.map(p => ({ inlineData: { mimeType: 'image/jpeg', data: p.data } })), { text: prompt(facts, pics.length) }] }], json = { responseMimeType: 'application/json' }
   const body = level => JSON.stringify({ contents, generationConfig: { ...json, mediaResolution: 'MEDIA_RESOLUTION_HIGH', thinkingConfig: { thinkingLevel: level, includeThoughts: true } } }), plain = JSON.stringify({ contents, generationConfig: json })
-  let names; try { names = await models(key, signal) } catch (e) { if (e.key || e.name === 'AbortError') throw e; names = [last, 'gemini-flash-latest', 'gemini-flash-lite-latest'].filter(Boolean) }
-  const seen = []
-  for (const m of order([...new Set(names)], last).slice(0, 6)) {
-    let r = await ask(m, key, body(seen.includes(0) ? 'LOW' : 'HIGH'), signal, wait); if (r.status === 400 && !badKey(r)) r = await ask(m, key, plain, signal, wait)
-    if (r.blocked && !r.text) throw new Oops("It wouldn't answer for that picture. Try another one.")
-    if (r.text) try { return { res: clean(r.text), model: m } } catch { r.status = 'garbled' }
-    if (badKey({ status: r.status, why: r.why || '' })) throw Object.assign(new Oops("Google didn't accept your key. Add it again."), { key: true })
-    seen.push(r.status); console.warn('guess', m, r.status, (r.why || '').slice(0, 200))
-  }
-  const all = s => seen.length && seen.every(x => x === s), code = ` (Code ${[...new Set(seen)].join(', ') || 'none'})`
-  if (all(429)) throw new Oops('No free guesses left right now. Wait a minute. If it still says this, try tomorrow.')
-  if (all(0)) throw new Oops(globalThis.navigator?.onLine === false ? "You're offline. Your photos are still here, so try again when you have signal." : "Google didn't answer. Your photos are still here, so tap Guess it again." + code)
-  throw new Oops('Google is busy right now. Your photos are still here, so try again in a minute.' + code)
+  const ctl = new AbortController(), stop = () => ctl.abort(); signal?.addEventListener('abort', stop); if (signal?.aborted) stop()
+  let names, slow; try { names = await Promise.race([models(key, ctl.signal), new Promise((_, no) => { slow = setTimeout(() => no(Error('slow list')), step / 2) })]) } catch (e) { if (e.key || signal?.aborted) { signal?.removeEventListener('abort', stop); throw e } names = [last, 'gemini-flash-latest', 'gemini-flash-lite-latest'].filter(Boolean) } finally { clearTimeout(slow) }
+  const all = order([...new Set(names)], last), lite = all.find(n => /lite/.test(n)), line = [...new Set([...all.slice(0, 2), lite, ...all].filter(Boolean))].slice(0, 6)
+  const seen = [], how = {}; let next = 0, busy = 0, nudge, over
+  try {
+    return await new Promise((win, lose) => {
+      const count = s => seen.length && seen.every(x => x === s)
+      const fail = () => {
+        const code = ` (Code ${[...new Set([...seen, ...Object.values(how).map(x => 'slow ' + x)])].join(', ') || 'none'})`
+        if (count(429)) return lose(new Oops('No free guesses left right now. Wait a minute. If it still says this, try tomorrow.'))
+        if (globalThis.navigator?.onLine === false) return lose(new Oops("You're offline. Your photos are still here, so try again when you have signal."))
+        lose(new Oops((count(0) || !seen.length ? "Google didn't answer in time. Your photos are still here, so tap Guess it again." : 'Google is busy right now. Your photos are still here, so try again in a minute.') + code))
+      }
+      const go = async () => {
+        clearTimeout(nudge); if (next >= line.length) return busy || fail(); nudge = setTimeout(go, step)
+        const m = line[next++], first = next === 1; busy++; how[m] = 0; const talk = n => { if (n > how[m]) { how[m] = n; live(n) } }
+        let r = await ask(m, key, body(first ? 'MEDIUM' : 'LOW'), ctl.signal, talk); if (r.status === 400 && !badKey(r)) r = await ask(m, key, plain, ctl.signal, talk)
+        busy--; if (ctl.signal.aborted) return; delete how[m]
+        if (r.text) try { return win({ res: clean(r.text), model: m }) } catch { r.status = 'garbled' }
+        if (r.blocked) return lose(new Oops("It wouldn't answer for that picture. Try another one."))
+        if (badKey({ status: r.status, why: r.why || '' })) return lose(Object.assign(new Oops("Google didn't accept your key. Add it again."), { key: true }))
+        seen.push(r.status); console.warn('guess', m, r.status, (r.why || '').slice(0, 200)); go()
+      }
+      over = setTimeout(fail, limit); ctl.signal.addEventListener('abort', () => lose(Object.assign(Error('stopped'), { name: 'AbortError' }))); if (ctl.signal.aborted) return lose(Object.assign(Error('stopped'), { name: 'AbortError' })); go()
+    })
+  } finally { clearTimeout(nudge); clearTimeout(over); signal?.removeEventListener('abort', stop); stop() }
 }
 /** Shrinks a photo so it sends fast on a phone signal. */
 export async function shrink(file) {
