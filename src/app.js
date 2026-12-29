@@ -408,34 +408,35 @@ function impSave() {
 }
 
 /* ---------- progress photos ---------- */
-const POSES = [['front', 'Front'], ['side', 'Side'], ['back', 'Back']]
 const countShots = async () => { try { const a = await P.all(); ui.nshots = a.length; ui.lastshot = a.at(-1)?.d } catch (e) { console.warn('photos', e); ui.nshots = 0 } }
 const shotWeight = d => { const w = S.list('weight').map(x => ({ ...x, gap: Math.abs(E.between(x.d, d)) })).sort((a, b) => a.gap - b.gap)[0]; return w && w.gap <= 7 ? w.w : null }
 const day3 = d => new Date(d + 'T12:00').toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })
 const apart = n => n < 14 ? `${n} ${n === 1 ? 'day' : 'days'}` : n < 70 ? `${Math.round(n / 7)} weeks` : `${Math.round(n / 30.4)} months`
 function shotPart() {
-  const n = ui.nshots || 0, ago = n ? E.between(ui.lastshot, TODAY()) : 0
-  return `<h2>Progress photos</h2><div class="card">${n ? `<p>${n} ${n === 1 ? 'photo' : 'photos'}. Last one ${lower(ui.lastshot)}.${ago >= 28 ? ' Good time for a new one.' : ''}</p><div class="two"><button data-a="shots">See and compare</button><button data-a="newshot">Add a photo</button></div>` : '<p class="mute">Take one now and one about every 4 weeks. Only you can see them, and they stay on this phone.</p><button data-a="newshot">Add a photo</button>'}</div>`
+  const n = ui.nshots || 0
+  return `<h2>Progress photos</h2><div class="card">${n ? `<p>${n} ${n === 1 ? 'photo' : 'photos'}. Last one ${lower(ui.lastshot)}.</p><div class="two"><button data-a="shots">See photos</button><button data-a="newshot">Add a photo</button></div>` : '<p class="mute">Add one whenever you like. They stay on this phone.</p><button data-a="newshot">Add a photo</button>'}</div>`
 }
 function newShot() {
-  const s = ui.shot ||= { src: '', pose: ui.pose || 'front' }
-  open(`<h2>Add a progress photo</h2>${s.src ? `<img class="shot1" src="${s.src}" alt="Your new photo">` : '<label class="pick big">Pick or take a photo<small>Same spot, same light, same time of day. Mornings work well.</small><input type="file" id="shotin" accept="image/*"></label>'}
-  <b>Which side?</b><div class="chips">${POSES.map(([k, t]) => `<button type="button" data-a="shotpose:${k}" aria-pressed="${s.pose === k}">${t}</button>`).join('')}</div>
-  <label>Date<input type="date" id="shotday" value="${TODAY()}" max="${TODAY()}"></label><p id="shotmsg" class="warn" role="alert"></p>
-  ${s.src ? '<button class="go wide" data-a="saveshot">Save</button>' : ''}<p class="mute" style="margin-top:12px">Saved only on this phone. It isn't backed up or sent to Google or anyone else, so keep a copy if it matters to you.</p>`, () => { ui.shot = null })
+  const s = ui.shot ||= { src: '', d: TODAY() }
+  open(`<h2>Add a photo</h2>${s.src ? `<img class="shot1" src="${s.src}" alt="Your new photo"><label>When was it taken?<input type="date" id="shotday" value="${s.d}" max="${TODAY()}"></label>` : '<label class="pick big">Pick or take a photo<input type="file" id="shotin" accept="image/*"></label>'}<p id="shotmsg" class="warn" role="alert"></p>
+  ${s.src ? '<button class="go wide" data-a="saveshot">Save</button>' : ''}<p class="mute" style="margin-top:12px">Saved only on this phone, not backed up or sent anywhere.</p>`, () => { ui.shot = null })
 }
-async function shotSheet(a, b) {
-  const all = await P.all(); if (!all.length) return newShot()
-  const have = POSES.filter(([k]) => all.some(p => p.pose === k)); if (!have.some(([k]) => k === ui.pose)) ui.pose = have[0][0]
-  const l = all.filter(p => p.pose === ui.pose), A = l.find(p => p.id === a) || l[0], B = l.find(p => p.id === b) || l.at(-1), wa = shotWeight(A.d), wb = shotWeight(B.d), gap = Math.abs(E.between(A.d, B.d))
-  const side = (p, k, name) => `<div><button class="shotb" data-a="bigshot:${p.id}" aria-label="Open photo from ${day3(p.d)}"><img src="${p.src}" alt="${ui.pose} photo from ${day3(p.d)}"></button><label><span class="mute">${name}</span><select id="${k}">${l.map(x => `<option value="${x.id}" ${x === p ? 'selected' : ''}>${day3(x.d)}</option>`).join('')}</select></label><p class="num">${shotWeight(p.d) ? shotWeight(p.d) + ' lb' : ''}</p></div>`
-  open(`<h2>Progress photos</h2>${have.length > 1 ? `<div class="chips">${have.map(([k, t]) => `<button type="button" data-a="pose:${k}" aria-pressed="${k === ui.pose}">${t}</button>`).join('')}</div>` : ''}
-  ${l.length > 1 ? `<div class="two vs">${side(A, 'shota', 'Before')}${side(B, 'shotb', 'After')}</div>${gap ? `<p>${apart(gap)} apart${wa && wb && wa !== wb ? `, ${wb > wa === B.d >= A.d ? 'up' : 'down'} ${Math.abs(wb - wa).toFixed(1).replace(/\.0$/, '')} lb` : ''}.</p>` : ''}` : `<button class="shotb" data-a="bigshot:${A.id}" aria-label="Open photo"><img class="shot1" src="${A.src}" alt="${ui.pose} photo from ${day3(A.d)}"></button><p>${day3(A.d)}${wa ? `, ${wa} lb` : ''}. Add another ${ui.pose} photo in about 4 weeks and they'll show side by side.</p>`}
-  <button class="go wide" data-a="newshot">Add a photo</button><p class="mute" style="margin-top:12px">Only on this phone. Tap a photo to save a copy or delete it.</p>`)
+async function shotSheet() {
+  const l = (await P.all()).reverse(); if (!l.length) return newShot()
+  open(`<h2>Progress photos</h2><div class="two" style="margin:18px 0 16px"><button class="go" data-a="newshot">Add a photo</button>${l.length > 1 ? '<button data-a="compare">Compare</button>' : ''}</div>
+  <div class="two vs">${l.map(p => { const w = shotWeight(p.d); return `<button class="shotb" data-a="bigshot:${p.id}"><img src="${p.src}" alt="" loading="lazy"><b>${day3(p.d)}</b>${w ? `<small>${w} lb</small>` : ''}</button>` }).join('')}</div>`)
+}
+// Any two photos, in any order. It opens on the two newest.
+async function compareSheet(a, b) {
+  const l = (await P.all()).reverse(); if (l.length < 2) return shotSheet()
+  const A = l.find(p => p.id === a) || l[1], B = l.find(p => p.id === b) || l[0], wa = shotWeight(A.d), wb = shotWeight(B.d), gap = Math.abs(E.between(A.d, B.d)), diff = Math.abs(wb - wa).toFixed(1).replace(/\.0$/, '')
+  const label = p => { const same = l.filter(x => x.d === p.d).reverse(); return day3(p.d) + (same.length > 1 ? ` (${same.indexOf(p) + 1})` : '') }
+  const side = (p, k, n) => `<div><select id="${k}" aria-label="${n} photo date">${l.map(x => `<option value="${x.id}" ${x === p ? 'selected' : ''}>${label(x)}</option>`).join('')}</select><img src="${p.src}" alt="Photo from ${day3(p.d)}">${shotWeight(p.d) ? `<p class="num">${shotWeight(p.d)} lb</p>` : ''}</div>`
+  open(`<h2>Compare</h2><p class="mute">Pick any two dates.</p><div class="two vs">${side(A, 'shota', 'First')}${side(B, 'shotb', 'Second')}</div>${gap ? `<p>${apart(gap)} apart${wa && wb && +diff ? `, ${diff} lb difference` : ''}.</p>` : ''}<button class="wide" data-a="shots">All photos</button>`)
 }
 async function bigShot(id) {
   const p = (await P.all()).find(x => x.id === id); if (!p) return; const w = shotWeight(p.d)
-  open(`<h2>${day3(p.d)}</h2><p class="mute">${POSES.find(x => x[0] === p.pose)[1]}${w ? `, ${w} lb` : ''}</p><img class="shot1 full" src="${p.src}" alt="Progress photo from ${day3(p.d)}"><div class="two"><button data-a="shots">Back</button><button data-a="sendshot:${id}">Save a copy</button></div><button class="link bad" data-a="delshot:${id}">Delete</button>`)
+  open(`<h2>${day3(p.d)}</h2>${w ? `<p class="mute">${w} lb</p>` : ''}<img class="shot1 full" src="${p.src}" alt="Progress photo from ${day3(p.d)}"><label>Date<input type="date" data-shotdate="${id}" value="${p.d}" max="${TODAY()}"></label><div class="two"><button data-a="shots">All photos</button><button data-a="sendshot:${id}">Save a copy</button></div><button class="link bad" data-a="delshot:${id}">Delete</button>`)
 }
 
 /* ---------- goals ---------- */
@@ -544,11 +545,10 @@ const A = {
   copy: k => { const y = E.addDays(ui.foodDay, -1), ids = S.list('food').filter(f => f.d === y && f.meal === +k).map(({ id, ...f }, i) => { const n = S.uid(); S.put('food', n, { ...f, d: ui.foodDay, t: Date.now() + i }); return n }); render(); toast('Copied', () => ids.forEach(S.del)) },
   savemeal: k => open(`<h2>Save as one meal</h2><form data-f="meal"><input type="hidden" name="k" value="${k}">${field('Name', 'name', 'My ' + MEALS[k].toLowerCase(), 'required maxlength="60"')}<button class="go wide">Save</button></form>`),
   newsupp: () => suppForm(), supp: suppSheet, editsupp: id => suppForm(S.get(id)), delsupp: id => { S.del(id); sheet.close(); render(); toast('Deleted', () => S.undel(id)) }, delnote: (n, id) => { S.del(n); suppSheet(id) },
-  gear: gearSheet, shots: () => shotSheet(), newshot: () => newShot(), pose: k => { ui.pose = k; shotSheet() }, bigshot: id => bigShot(id),
-  shotpose: k => { ui.shot.pose = k; sheet.querySelectorAll('[data-a^=shotpose]').forEach(b => b.setAttribute('aria-pressed', b.dataset.a === 'shotpose:' + k)) },
-  saveshot: async () => { const s = ui.shot, d = $('#shotday').value || TODAY(); if (!s?.src) return; try { await P.put({ id: S.uid(), d: d > TODAY() ? TODAY() : d, pose: s.pose, src: s.src, t: Date.now() }) } catch (e) { console.warn(e); return $('#shotmsg').textContent = "Your phone didn't save that. It may be out of space." } localStorage.shots = 1; ui.pose = s.pose; ui.shot = null; await countShots(); render(); shotSheet(); toast('Saved on this phone') },
+  gear: gearSheet, shots: () => shotSheet(), newshot: () => newShot(), compare: () => compareSheet(), bigshot: id => bigShot(id),
+  saveshot: async () => { const s = ui.shot, d = $('#shotday').value || TODAY(); if (!s?.src) return; try { await P.put({ id: S.uid(), d: d > TODAY() ? TODAY() : d, src: s.src, t: Date.now() }) } catch (e) { console.warn(e); return $('#shotmsg').textContent = "Your phone didn't save that. It may be out of space." } ui.shot = null; await countShots(); render(); shotSheet(); toast('Saved on this phone') },
   delshot: async id => { const p = (await P.all()).find(x => x.id === id); await P.del(id); await countShots(); render(); shotSheet(); toast('Deleted', async () => { await P.put(p); await countShots(); render(); if (sheet.open) shotSheet() }) },
-  sendshot: async id => { const p = (await P.all()).find(x => x.id === id), bin = Uint8Array.from(atob(p.src.split(',')[1]), c => c.charCodeAt(0)), f = new File([bin], `${p.d}-${p.pose}.jpg`, { type: 'image/jpeg' }); if (navigator.canShare?.({ files: [f] })) return navigator.share({ files: [f] }).catch(() => {}); const a = document.createElement('a'); a.href = URL.createObjectURL(f); a.download = f.name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000) },
+  sendshot: async id => { const p = (await P.all()).find(x => x.id === id), bin = Uint8Array.from(atob(p.src.split(',')[1]), c => c.charCodeAt(0)), f = new File([bin], `progress-${p.d}.jpg`, { type: 'image/jpeg' }); if (navigator.canShare?.({ files: [f] })) return navigator.share({ files: [f] }).catch(() => {}); const a = document.createElement('a'); a.href = URL.createObjectURL(f); a.download = f.name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000) },
   goals: goalSheet, autogoals: () => { setProfile({ proGoal: null, kcalAdj: 0 }); sheet.close(); render(); toast('Back to the suggested goals') },
   savegoals: () => {
     const k = Math.round(num($('#gkcal').value) || 0), g = Math.round(num($('#gpro').value) || 0), T = E.targets(profile()), no = m => { $('#goalmsg').textContent = m }
@@ -565,8 +565,9 @@ document.addEventListener('click', e => {
 })
 document.addEventListener('input', e => { if (e.target.id === 'q') { clearTimeout(ui.qt); ui.qt = setTimeout(() => { const q = $('#q'); if (q) $('#res').innerHTML = results(q.value) }, 90) } if (e.target.dataset.g) { snap().res.items[e.target.dataset.g].g = Math.min(5000, Math.max(0, num(e.target.value) || 0)); gsum() } if (e.target.id === 'x') { ui.x = num(e.target.value) || 0; xsum() } })
 document.addEventListener('change', async e => {
-  if (e.target.id === 'shota' || e.target.id === 'shotb') { const top = sheet.scrollTop; await shotSheet($('#shota').value, $('#shotb').value); sheet.scrollTop = top; return }
-  if (e.target.id === 'shotin') { const f = e.target.files[0], day = $('#shotday').value, s = ui.shot; if (!f || !s) return; try { const { shrink } = await import('./snap.js'); s.src = (await shrink(f)).src } catch (x) { return $('#shotmsg').textContent = x.message } if (sheet.open && $('#shotin')) { newShot(); ui.shot = s; $('#shotday').value = day } return }
+  if (e.target.id === 'shota' || e.target.id === 'shotb') { const top = sheet.scrollTop; await compareSheet($('#shota').value, $('#shotb').value); sheet.scrollTop = top; return }
+  if (e.target.dataset.shotdate) { const p = (await P.all()).find(x => x.id === e.target.dataset.shotdate), d = e.target.value; if (p && d && d <= TODAY()) { await P.put({ ...p, d }); await countShots(); render(); toast('Date changed') } return }
+  if (e.target.id === 'shotin') { const f = e.target.files[0], s = ui.shot; if (!f || !s) return; try { const { shrink } = await import('./snap.js'); s.src = (await shrink(f)).src; const t = E.day(new Date(f.lastModified || Date.now())); s.d = t < TODAY() ? t : TODAY() } catch (x) { return $('#shotmsg').textContent = x.message } if (sheet.open && $('#shotin')) { newShot(); ui.shot = s } return }
   if (e.target.id === 'pics') return readPics(e.target.files); if (e.target.id === 'snapin') return e.target.files.length && addPics(e.target.files); if (e.target.id === 'boxg') { const s = snap(), top = sheet.scrollTop; s.meal = +picked(sheet, 'meal'); s.res.box.g = Math.min(1500, Math.max(0, num(e.target.value) || 0)); return import('./snap.js').then(m => { m.fit(s.res, (num(s.v.wt) || 0) * m.GRAMS[s.v.unit || 'oz'], true); guessSheet(); sheet.scrollTop = top }) } if (e.target.id === 'ate') { snap().res.ate = +e.target.value; return gsum() } if (e.target.id === 'pfile') { e.target.files[0]?.text().then(t => review(R.readWorkouts(t, TODAY()))); return } if (e.target.matches('[data-lift],[data-sets]')) return impCheck(); if (e.target.id === 'liftsel') { ui.chart = e.target.value; render() } if (e.target.id === 'w') { readDials(); render() } const k = e.target.dataset.say, v = e.target.value; if (k === 'place') { if (v === 'home') localStorage.home = TODAY(); else delete localStorage.home } else if (k) localStorage[k] = v === (k === 'time' ? String(profile().minutes || 60) : 'good') ? '' : `${TODAY()}|${v}`; if (k) { e.target.blur(); render() } })
 document.addEventListener('submit', async e => {
   e.preventDefault(); const f = e.target, v = n => f.elements[n]?.value.trim(), k = f.dataset.f
