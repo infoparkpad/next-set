@@ -56,8 +56,9 @@ export async function sync() {
   busy = false; if (changed) tell(); if (again) { again = false; sync() }
 }
 export async function stepKey() {
-  const key = [...crypto.getRandomValues(new Uint8Array(24))].map(b => b.toString(16).padStart(2, '0')).join('')
+  // The same key every time, so opening the setup page again never breaks a Shortcut that already works.
+  const me = status.user.id, [who, had] = (localStorage['step-key'] || '').split(' '), key = who === me && had ? had : [...crypto.getRandomValues(new Uint8Array(24))].map(b => b.toString(16).padStart(2, '0')).join('')
   const h = [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(key)))].map(b => b.toString(16).padStart(2, '0')).join('')
   const { error } = await sb.from('step_keys').upsert({ user_id: status.user.id, key_hash: h, tz: Intl.DateTimeFormat().resolvedOptions().timeZone }); if (error) throw error
-  return key
+  localStorage['step-key'] = me + ' ' + key; return key
 }
