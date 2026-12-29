@@ -50,6 +50,20 @@ export function predict(id, ctx) {
   return { max: p.weight * START[p.sex || 'male'][p.level || 'some'] * lift.r, from: 'your bodyweight and experience' }
 }
 
+// These need two of the same weight. The rest can be done with one.
+const PAIR = new Set(['dumbbell-bench-press', 'dumbbell-incline-bench-press', 'dumbbell-chest-fly', 'chest-supported-dumbbell-row', 'deficit-dumbbell-romanian-deadlift', 'dumbbell-seated-overhead-press', 'dumbbell-rear-delt-fly', 'kettlebell-gorilla-row'])
+/** The weights at home that work for this lift, or null when they were never asked for. */
+export function own(lift, p) {
+  if (lift.unit === 'kb') { const k = p.homeKb; return !k ? p.homeWeights || null : PAIR.has(lift.id) ? [...new Set(k.filter((x, i) => k.indexOf(x) !== i))] : [...new Set(k)] }
+  if (lift.unit === 'db' || lift.unit === 'db1') return !p.homeDb ? p.homeWeights || null : [...new Set([...p.homeDb, ...(PAIR.has(lift.id) ? [] : p.homeDb1 || [])])].sort((a, b) => a - b)
+  return null
+}
+/** Reads "25, 35, 35", "5 to 50" or "16 kg" into pounds. */
+export function readWeights(text) {
+  const kg = /kg|kilo/i.test(text) ? 2.2046 : 1, out = []
+  for (const m of String(text).matchAll(/(\d+(?:\.\d+)?)(?:\s*(?:lbs?|kgs?)?\s*(?:-|–|to)\s*(\d+(?:\.\d+)?))?/gi)) { const a = +m[1], b = +m[2]; if (b > a) for (let x = a; x <= b + .01 && out.length < 60; x += 5 / (kg > 1 ? 2 : 1)) out.push(x); else out.push(a, ...(b ? [b] : [])) }
+  return out.map(x => kg > 1 ? Math.round(x * kg) : x).filter(x => x > 0 && x < 300).sort((a, b) => a - b)
+}
 const step = (lift, w) => ({ bar: ['squat', 'hinge', 'glutes'].includes(lift.g) ? 10 : 5, ezbar: 5, db: 5, db1: 5, cable: w < 30 ? 2.5 : 5, stack: w < 60 ? 5 : 10, plate: 10, kb: 5, assist: 10 }[lift.unit] || 0)
 /** Rounds down to a weight that exists: the bar, the gym's jumps, or what is at home. */
 export function fit(lift, w, home) {
@@ -62,7 +76,7 @@ export function suggest(id, ctx) {
   const n = ctx.prefs?.nudge?.[id]
   if (n?.w && n.d === ctx.today && ctx.feel !== 'low') return { w: n.w, r: n.a === 'up' ? LIFT[id].lo : LIFT[id].hi, why: n.a === 'up' ? `You chose to try ${n.w} lb today. If you miss reps, it goes back to ${n.from}.` : 'Lighter on purpose. Slow reps, all the way down and up.' }
   const g = fullSuggest(id, ctx), l = LIFT[id]; if (ctx.feel !== 'low' || !WEIGHTED.has(l.unit) || !g.w) return g
-  return { ...g, w: fit(l, g.w * .9, ctx.place === 'home' ? ctx.profile.homeWeights : null), r: Math.max(l.lo, Math.min(l.hi, g.r)), up: false, why: 'Lighter today because you feel run down. Next time picks up where you left off.' }
+  return { ...g, w: fit(l, g.w * .9, ctx.place === 'home' ? own(l, ctx.profile) : null), r: Math.max(l.lo, Math.min(l.hi, g.r)), up: false, why: 'Lighter today because you feel run down. Next time picks up where you left off.' }
 }
 /** No better in four sessions and three weeks, still at the same weight. */
 export function stuck(h) {
@@ -82,7 +96,7 @@ export function work(sets) {
   const w = +Object.keys(n).sort((a, b) => n[b] - n[a] || b - a)[0]; return sets.filter(s => s.w === w)
 }
 function fullSuggest(id, ctx) {
-  const lift = LIFT[id], home = ctx.place === 'home' ? ctx.profile.homeWeights : null, h = history(ctx.workouts.filter(w => !w.light), id), last = h.at(-1)
+  const lift = LIFT[id], home = ctx.place === 'home' ? own(lift, ctx.profile) : null, h = history(ctx.workouts.filter(w => !w.light), id), last = h.at(-1)
   const { lo, hi } = lift
   if (!last) {
     if (lift.unit === 'bw') return { w: 0, r: Math.round((lo + hi) / 2), why: 'First time. Stop 2 reps before you would fail.', first: true }
@@ -94,6 +108,7 @@ function fullSuggest(id, ctx) {
   const did = lift.unit === 'bw' ? last.sets : work(last.sets), w = did[0].w, reps = did.map(s => s.r), low = Math.min(...reps), gap = between(last.d, ctx.today), left = did.at(-1).left
   if (lift.unit === 'bw') return { w: 0, r: low >= hi ? low + 1 : low + 1, why: low >= hi ? 'You passed the top of the range. Slow the way down or move to a harder version.' : `You got ${reps.join(', ')} last time. Beat your lowest set by one.` }
   if (gap > 21) return { w: lift.unit === 'assist' ? w + 10 : fit(lift, w * .9, home), r: lo, why: `It has been ${gap} days. Come back a little lighter.` }
+  if (home?.length && !home.includes(w)) { const g = fit(lift, w, home), max = Math.max(...did.map(s => e1rm(s.w, s.r))); return { w: g, r: Math.max(lo, Math.min(hi + 5, Math.floor(30 * (max / g - 1)) - 2)), why: `You used ${w} lb last time. This is the closest you have at home.` } }
   if (lift.unit === 'assist') return low >= hi ? { w: Math.max(0, w - 10), r: lo, why: 'You hit every rep, so take 10 lb of help away.' } : { w, r: Math.min(hi, low + 1), why: `Last time: ${reps.join(', ')}. Add a rep.` }
   if (WEIGHTED.has(lift.unit) && low < hi && stuck(h)) return { w: fit(lift, w * .85, home), r: hi, stuck: true, why: `No change in ${Math.round(between(h.at(-4).d, last.d) / 7)} weeks. Go lighter for more reps, then build back up past ${w} lb.` }
   if (low >= hi || (low >= lo && left >= 3)) {
@@ -207,6 +222,8 @@ const HURTS = {
 export function doable(l, place, profile, sore = []) {
   if (sore.includes(l.id) || (profile.hurts || []).some(h => HURTS[h]?.split(' ').includes(l.id))) return false
   if (place === 'gym') return !['bw', 'band'].includes(l.eq[0]) && l.unit !== 'kb'
+  if (l.id === 'inverted-row' && profile.barType === 'door') return false // a doorway bar is too high to row under
+  if (l.unit === 'kb' && profile.homeKb && !own(l, profile).length || /^db/.test(l.unit) && profile.homeDb && !own(l, profile).length) return false
   return l.eq.every(e => e === 'bw' || (profile.home || []).includes(e))
 }
 export function choices(g, place, profile, sore) {

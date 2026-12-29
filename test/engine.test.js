@@ -115,3 +115,12 @@ test('old choices move to the right day without losing any', () => {
   assert.equal(E.doneName({ plan: 'A' }), 'Full body'); assert.equal(E.doneName({ plan: 'A', v: 2 }), 'Push')
 })
 test('an oddly heavy lift does not make the others look light', () => { const w = rows4(85).map(x => ({ ...x, items: x.items.map(i => i.lift === 'barbell-romanian-deadlift' ? { ...i, sets: i.sets.map(s => ({ ...s, w: 315 })) } : i) })), n = E.nudges(S6, gymC(w)); assert.equal(n.form.lift, 'barbell-romanian-deadlift'); assert.equal(n.up.lift, 'lat-pulldown') })
+
+test('home weights are kept apart by what they are', () => {
+  assert.deepEqual(E.readWeights('35, 35 and 50'), [35, 35, 50]); assert.deepEqual(E.readWeights('5 to 20'), [5, 10, 15, 20]); assert.deepEqual(E.readWeights('16 kg, 24kg'), [35, 53]); assert.deepEqual(E.readWeights(''), [])
+  const p = { ...P, home: ['kb', 'db', 'bar'], homeWeights: undefined, homeKb: [35], homeDb: [20, 25], homeDb1: [50], barType: 'door' }, L = E.LIFT, can = (id, q = p) => E.doable(L[id], 'home', q)
+  assert.deepEqual(E.own(L['kettlebell-curl'], p), [35]); assert.deepEqual(E.own(L['dumbbell-curl'], p), [20, 25, 50]); assert.deepEqual(E.own(L['dumbbell-seated-overhead-press'], p), [20, 25])
+  assert.ok(can('pull-ups') && !can('inverted-row') && can('inverted-row', { ...p, barType: 'low' })); assert.ok(!can('kettlebell-gorilla-row') && can('kettlebell-gorilla-row', { ...p, homeKb: [35, 35] })); assert.ok(!can('dumbbell-seated-overhead-press', { ...p, homeDb: [] }))
+  for (const plan of ['A', 'B', 'arms', 'circuit']) for (const i of E.session(plan, C({ place: 'home', profile: p })).items) { const l = L[i.lift], o = E.own(l, p); if (o) assert.ok(o.includes(E.suggest(l.id, C({ place: 'home', profile: p })).w), plan + ' ' + l.id) }
+  const g = E.suggest('dumbbell-hammer-curl', C({ place: 'home', profile: p, workouts: [{ d: '2026-12-26', done: true, plan: 'B', items: [{ lift: 'dumbbell-hammer-curl', sets: [{ w: 30, r: 10, ok: true, left: 1 }] }] }] })); assert.equal(g.w, 25)
+})

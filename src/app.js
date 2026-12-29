@@ -4,6 +4,7 @@ import { COMMON } from './foods.js'
 import * as F from './search.js'
 import { LIFTS } from './lifts.js'
 import * as R from './import.js'
+import * as P from './shots.js'
 const $ = s => document.querySelector(s), view = $('#view'), tabs = $('#tabs'), sheet = $('#sheet'), toastEl = $('#toast')
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c])
 const n0 = x => Math.round(x).toLocaleString(), svg = p => `<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${p}</svg>`
@@ -92,6 +93,7 @@ function vToday() {
   ${S.status.error ? `<p class="warn">${esc(S.status.error)}</p>` : ''}
   ${late ? check : ''}
   ${trainCard(c)}
+  ${gearAsk(p) ? '<div class="card"><h3>Which weights do you have at home?</h3><p>I never asked which kettlebells, dumbbells or bar you own. Tell me once and your home workouts will use the right ones.</p><button class="go wide" data-a="gear">Add them</button></div>' : ''}
   ${tried ? `<div class="card"><h3>Keep ${low(F.name)}?</h3><p>You tried it this week.</p><div class="two"><button class="go" data-a="fresh:keep">Keep it</button><button data-a="fresh:back">Go back</button></div></div>` : ''}
   ${fresh && fresh.state === 'offer' ? `<div class="card"><h3>New lift this week: ${low(F.name)}</h3><p>${esc(F.why)} <span class="mute">${F.coach}</span></p><p class="mute">It would take the place of ${low(E.LIFT[fresh.was].name)} in ${E.planName(fresh.slot.split('-')[0])}.</p><div class="two"><button class="go" data-a="fresh:try">Try it</button><button data-a="fresh:skip">Skip</button></div><button class="link" data-a="show:${F.id}">See how it's done</button></div>` : ''}
   ${todo(ate, 'Eat', `<div class="card">${active() || !c.workouts.some(x => x.done && x.d === d) || ate ? '' : '<p>You trained today, so have a real meal with protein and carbs next.</p>'}<p>${ate ? 'You hit your food for today.' : need.kcal > 0 ? `<b>${n0(need.kcal)} calories</b>${need.p > 0 ? ` and <b>${n0(need.p)} g protein</b>` : ''} to go.` : `You are over on calories${need.p > 0 ? `, but still ${n0(need.p)} g short on protein` : ''}.`}</p><div class="bar"><i style="width:${Math.min(100, t.kcal / T.kcal * 100)}%"></i></div>${macro('Protein', t.p, T.p)}<button class="wide" style="margin-top:14px" data-a="tab:food">Add food</button>${need.kcal > 100 ? `<p style="margin:14px 0 0" class="mute">Quick ideas. Tap one to add it.</p>${E.ideas(p, need, new Date().getHours(), 3, ui.idea).map(ideaRow).join('')}<button class="link" data-a="moreideas">Show me others</button>` : ''}</div>`)}
@@ -312,6 +314,7 @@ function vStats() {
   <h2>Strength</h2><div class="card">${sel ? `<label style="margin-bottom:8px">Lift<select id="liftsel">${top.map(x => `<option value="${x.l.id}" ${x === sel ? 'selected' : ''}>${x.l.name}</option>`).join('')}</select></label>${chart(sel.h.map(h => ({ d: h.d, y: loaded ? Math.max(...h.sets.map(s => E.e1rm(s.w, s.r))) : Math.max(...h.sets.map(s => s.r)) })), loaded ? 'lb' : 'reps', 'lift')}<small>${loaded ? 'Your estimated best for a single rep, worked out from your sets.' : 'Most reps in one set.'}</small>` : '<p class="mute">Finish a workout and your lifts will show here.</p>'}</div>
   ${bal.length ? `<h2>Out of balance</h2><div class="card">${bal.slice(0, 4).map(b => `<div class="row"><span><b>${b.l.name}</b><small>${b.pct < 1 ? `Behind the rest. Based on your other lifts, about ${b.expect} lb for one rep is typical.` : 'Ahead of the rest.'}</small></span><span class="num">${Math.round(b.max)} lb</span></div>`).join('')}<small>These are averages, so treat them as a hint.</small></div>` : ''}
   <h2>Bodyweight</h2><div class="card">${chart(c.weights.slice(-90).map(w => ({ d: w.d, y: w.w })), 'lb', 'bw')}${tr && tr.span >= 7 ? `<p>${tr.week >= 0 ? 'Up' : 'Down'} about ${Math.abs(tr.week).toFixed(1)} lb a week.</p>` : ''}<button data-a="weigh">Add weight</button></div>
+  ${shotPart()}
   <h2>Supplements and peptides</h2><div class="card">${supps.map(s => `<button class="row" data-a="supp:${s.id}"><span><b>${esc(s.name)}</b><small>${esc(s.dose || '')}${s.dose ? ', ' : ''}${s.end && s.end <= TODAY() ? `stopped ${lower(s.end)}` : `since ${lower(s.start)}`}</small></span></button>`).join('') || '<p class="mute">Add what you take to compare your training before and after you started.</p>'}<button style="margin-top:10px" data-a="newsupp">Add one</button></div>`
 }
 function suppForm(s = {}) { open(`<h2>${s.id ? 'Edit' : 'Add'}</h2><form data-f="supp"><input type="hidden" name="id" value="${esc(s.id || '')}">${field('Name', 'name', s.name, 'required maxlength="60"')}<b>Type</b>${chips('type', [['supplement', 'Supplement'], ['peptide', 'Peptide'], ['medicine', 'Medicine']], s.type || 'supplement')}${field('What you take', 'dose', s.dose, 'maxlength="60"', 'Amount and how often, as written on yours')}<div class="two">${field('Started', 'start', s.start || TODAY(), 'type="date" required')}${field('Stopped', 'end', s.end || '', 'type="date"')}</div><button class="go wide">Save</button></form>`) }
@@ -328,17 +331,32 @@ const Q = [
   p => `<h1>Let's set up your plan</h1><p class="mute">About two minutes. You can change it all later.</p><h2>What do you want right now?</h2>${chips('goal', [['bulk', 'Build muscle'], ['cut', 'Lose fat'], ['both', 'A bit of both']], p.goal || 'bulk')}<h2>How long have you been lifting?</h2>${chips('level', [['new', 'Under 6 months'], ['some', '6 months to 2 years'], ['mid', '2 to 5 years'], ['adv', 'Over 5 years']], p.level || 'some')}`,
   p => `<h1>About you</h1><p class="mute">Used for your calories and starting weights.</p>${chips('sex', [['male', 'Male'], ['female', 'Female']], p.sex || 'male')}<div class="two">${field('Height (feet)', 'ft', p.height ? Math.floor(p.height / 12) : '', 'inputmode="numeric" required')}${field('Inches', 'in', p.height ? p.height % 12 : '', 'inputmode="numeric" required')}${field('Weight (lb)', 'weight', p.weight || '', 'inputmode="decimal" required')}${field('Age', 'age', p.age || '', 'inputmode="numeric" required')}</div><b>What is your day like?</b>${chips('job', [['desk', 'Mostly sitting'], ['mixed', 'A mix'], ['feet', 'On my feet']], p.job || 'mixed')}`,
   p => `<h1>Your week</h1><p class="mute">Pick what you can really do, not your best week.</p><h2>Days at the gym</h2>${chips('gymDays', [1, 2, 3, 4].map(n => [String(n), String(n)]), String(p.gymDays || 2))}<h2>Short days at home</h2>${chips('homeDays', [0, 1, 2, 3].map(n => [String(n), String(n)]), String(p.homeDays ?? 2))}<h2>Time for a gym session</h2>${chips('minutes', [['30', '30 min'], ['45', '45 min'], ['60', '60 min'], ['75', '75 min']], String(p.minutes || 60))}`,
-  p => `<h1>What's at home?</h1><p class="mute">Home days use only this. Heavy lifts are saved for the gym.</p>${chips('home', [['kb', 'Kettlebells'], ['db', 'Dumbbells'], ['bench', 'Bench'], ['bar', 'Pull-up bar'], ['band', 'Bands']], p.home || ['kb'], true)}${field('Weights you have (lb)', 'homeWeights', (p.homeWeights || []).join(', '), '', 'For example: 25, 35, 50. For dumbbells, count one hand.')}<h2>Does anything hurt?</h2>${chips('hurts', [['shoulder', 'Shoulder'], ['back', 'Lower back'], ['knee', 'Knee'], ['elbow', 'Elbow']], p.hurts || [], true)}`,
+  p => `<h1>What's at home?</h1><p class="mute">Home days use only this. Heavy lifts are saved for the gym.</p>${gearPart(p)}<h2>Does anything hurt?</h2>${chips('hurts', [['shoulder', 'Shoulder'], ['back', 'Lower back'], ['knee', 'Knee'], ['elbow', 'Elbow']], p.hurts || [], true)}`,
   p => `<h1>What do you lift now?</h1><p class="mute">Leave blank what you don't know. Even one helps guess the rest: a 30 lb curl says a lot about your bench.</p>${[['dumbbell-curl', 'Dumbbell curl, one hand'], ['barbell-bench-press', 'Bench press, with the bar'], ['lat-pulldown', 'Lat pulldown'], ['barbell-squat', 'Squat, with the bar']].map(([id, l]) => `<b>${l}</b><div class="two">${field('<small>Weight (lb)</small>', 'kw-' + id, p.known?.[id]?.w || '')}${field('<small>Reps</small>', 'kr-' + id, p.known?.[id]?.r || '', 'inputmode="numeric"')}</div>`).join('')}`,
   p => `<h1>Food around you</h1><p class="mute">So ideas fit your day.</p><h2>What can you get to?</h2>${chips('access', [['kitchen', 'A kitchen'], ['microwave', 'A microwave'], ['shaker', 'Protein powder'], ['cafeteria', 'Cafeteria'], ['cafe', 'Coffee shop'], ['restaurant', 'Restaurants'], ['store', 'Store or gas station']], p.access || ['kitchen', 'store'], true)}<h2>Anything you don't eat?</h2>${chips('avoid', [['dairy', 'Dairy'], ['egg', 'Eggs'], ['gluten', 'Gluten'], ['nuts', 'Nuts'], ['fish', 'Fish'], ['shellfish', 'Shellfish'], ['soy', 'Soy']], p.avoid || [], true)}<h2>Cooking</h2>${chips('cook', [['quick', 'Under 5 minutes'], ['some', "I'll cook"]], p.cook || 'quick')}${field('Daily step goal', 'stepGoal', p.stepGoal || 8000, 'inputmode="numeric"')}`,
 ]
 const vQuiz = () => `<form data-f="quiz">${Q[ui.q](ui.draft)}<div class="two" style="margin-top:10px"><button type="button" data-a="qback">${ui.q ? 'Back' : profile() ? 'Cancel' : 'Sign in instead'}</button><button class="go">${ui.q === Q.length - 1 ? 'Finish' : 'Next'}</button></div></form>`
+function gearPart(p) {
+  const h = p.home || [], old = (p.homeWeights || []).join(', '), only = k => h.includes(k) && !h.includes(k === 'kb' ? 'db' : 'kb') ? old : '', val = (a, k) => a ? a.join(', ') : only(k)
+  return `<div class="gear">${chips('home', [['kb', 'Kettlebells'], ['db', 'Dumbbells'], ['bar', 'Pull-up bar'], ['bench', 'Bench'], ['band', 'Bands']], h, true)}
+  <div class="g-kb">${field('Your kettlebells (lb)', 'homeKb', val(p.homeKb, 'kb'), 'placeholder="35, 50"', 'List each one. Two the same? Write it twice, like 35, 35. Kilos work too, like 16 kg.')}</div>
+  <div class="g-db">${field('Dumbbells you have two of (lb)', 'homeDb', val(p.homeDb, 'db'), 'placeholder="15, 25, 30"', 'The weight of one. Adjustable? Write the range, like 5 to 50.')}${field('Dumbbells you have only one of', 'homeDb1', (p.homeDb1 || []).join(', '), 'placeholder="50"', 'Leave blank if none.')}</div>
+  <div class="g-bar"><b>What kind of bar?</b>${chips('barType', [['door', 'Doorway'], ['low', 'Stands on its own or can go low']], p.barType || 'door')}</div></div>`
+}
+function readGear(f, d) {
+  const w = n => E.readWeights(f.elements[n].value); d.homeKb = d.home.includes('kb') ? w('homeKb') : []; d.homeDb = d.home.includes('db') ? [...new Set(w('homeDb'))] : []; d.homeDb1 = d.home.includes('db') ? [...new Set(w('homeDb1'))] : []
+  if (d.home.includes('kb') && !d.homeKb.length) return 'Add your kettlebell weights, or turn Kettlebells off.'
+  if (d.home.includes('db') && !d.homeDb.length && !d.homeDb1.length) return 'Add your dumbbell weights, or turn Dumbbells off.'
+  delete d.homeWeights
+}
+const gearAsk = p => (p.home || []).includes('kb') && !p.homeKb || (p.home || []).includes('db') && !p.homeDb || (p.home || []).includes('bar') && !p.barType
+const gearSheet = () => open(`<h2>What's at home?</h2><p class="mute">Home workouts use only this. Tap what you have.</p><form data-f="gear">${gearPart(profile())}<p id="gearmsg" class="warn" role="alert"></p><button class="go wide">Save</button></form>`)
 function readQuiz(f) {
   const d = { ...ui.draft }, v = n => num(f.elements[n]?.value)
   for (const c of f.querySelectorAll('[data-chips]')) d[c.dataset.chips] = picked(f, c.dataset.chips)
   for (const k of ['gymDays', 'homeDays', 'minutes']) if (typeof d[k] === 'string') d[k] = +d[k]
   if (ui.q === 1) { const ft = v('ft'), inch = v('in') ?? 0; d.height = ft * 12 + inch; d.weight = v('weight'); d.age = v('age'); if (!(d.height >= 48 && d.height <= 90)) return 'Check your height.'; if (!(d.weight >= 70 && d.weight <= 600)) return 'Check your weight.'; if (!(d.age >= 13 && d.age <= 100)) return 'Check your age.' }
-  if (ui.q === 3) { d.home = [...d.home]; d.homeWeights = [...new Set((f.elements.homeWeights.value.match(/\d+(\.\d+)?/g) || []).map(Number).filter(x => x > 0 && x < 300))].sort((a, b) => a - b) }
+  if (ui.q === 3) { d.home = [...d.home]; const err = readGear(f, d); if (err) return err }
   if (ui.q === 4) { d.known = {}; for (const id of ['dumbbell-curl', 'barbell-bench-press', 'lat-pulldown', 'barbell-squat']) { const w = v('kw-' + id); if (w) d.known[id] = { w, r: v('kr-' + id) || 8 } } }
   if (ui.q === 5) d.stepGoal = v('stepGoal') || 8000
   ui.draft = d
@@ -389,6 +407,37 @@ function impSave() {
   ${mine.length ? `<h3 style="margin-top:20px">Keep your own lifts in the plan?</h3><p>${mine.map(x => `${E.LIFT[x.to].name} instead of ${low(E.LIFT[x.from].name)}.`).join(' ')}</p><button class="go wide" data-a="usemine">Use my lifts</button><button class="wide" data-a="close" style="margin-top:10px">Keep the plan as it is</button>` : '<button class="go wide" data-a="close">Done</button>'}<button class="link bad" data-a="impundo">Undo, take ${ids.length === 1 ? 'it' : 'them'} back out</button>`)
 }
 
+/* ---------- progress photos ---------- */
+const POSES = [['front', 'Front'], ['side', 'Side'], ['back', 'Back']]
+const countShots = async () => { try { const a = await P.all(); ui.nshots = a.length; ui.lastshot = a.at(-1)?.d } catch (e) { console.warn('photos', e); ui.nshots = 0 } }
+const shotWeight = d => { const w = S.list('weight').map(x => ({ ...x, gap: Math.abs(E.between(x.d, d)) })).sort((a, b) => a.gap - b.gap)[0]; return w && w.gap <= 7 ? w.w : null }
+const day3 = d => new Date(d + 'T12:00').toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })
+const apart = n => n < 14 ? `${n} ${n === 1 ? 'day' : 'days'}` : n < 70 ? `${Math.round(n / 7)} weeks` : `${Math.round(n / 30.4)} months`
+function shotPart() {
+  const n = ui.nshots || 0, ago = n ? E.between(ui.lastshot, TODAY()) : 0
+  return `<h2>Progress photos</h2><div class="card">${n ? `<p>${n} ${n === 1 ? 'photo' : 'photos'}. Last one ${lower(ui.lastshot)}.${ago >= 28 ? ' Good time for a new one.' : ''}</p><div class="two"><button data-a="shots">See and compare</button><button data-a="newshot">Add a photo</button></div>` : '<p class="mute">Take one now and one about every 4 weeks. Only you can see them, and they stay on this phone.</p><button data-a="newshot">Add a photo</button>'}</div>`
+}
+function newShot() {
+  const s = ui.shot ||= { src: '', pose: ui.pose || 'front' }
+  open(`<h2>Add a progress photo</h2>${s.src ? `<img class="shot1" src="${s.src}" alt="Your new photo">` : '<label class="pick big">Pick or take a photo<small>Same spot, same light, same time of day. Mornings work well.</small><input type="file" id="shotin" accept="image/*"></label>'}
+  <b>Which side?</b><div class="chips">${POSES.map(([k, t]) => `<button type="button" data-a="shotpose:${k}" aria-pressed="${s.pose === k}">${t}</button>`).join('')}</div>
+  <label>Date<input type="date" id="shotday" value="${TODAY()}" max="${TODAY()}"></label><p id="shotmsg" class="warn" role="alert"></p>
+  ${s.src ? '<button class="go wide" data-a="saveshot">Save</button>' : ''}<p class="mute" style="margin-top:12px">Saved only on this phone. It isn't backed up or sent to Google or anyone else, so keep a copy if it matters to you.</p>`, () => { ui.shot = null })
+}
+async function shotSheet(a, b) {
+  const all = await P.all(); if (!all.length) return newShot()
+  const have = POSES.filter(([k]) => all.some(p => p.pose === k)); if (!have.some(([k]) => k === ui.pose)) ui.pose = have[0][0]
+  const l = all.filter(p => p.pose === ui.pose), A = l.find(p => p.id === a) || l[0], B = l.find(p => p.id === b) || l.at(-1), wa = shotWeight(A.d), wb = shotWeight(B.d), gap = Math.abs(E.between(A.d, B.d))
+  const side = (p, k, name) => `<div><button class="shotb" data-a="bigshot:${p.id}" aria-label="Open photo from ${day3(p.d)}"><img src="${p.src}" alt="${ui.pose} photo from ${day3(p.d)}"></button><label><span class="mute">${name}</span><select id="${k}">${l.map(x => `<option value="${x.id}" ${x === p ? 'selected' : ''}>${day3(x.d)}</option>`).join('')}</select></label><p class="num">${shotWeight(p.d) ? shotWeight(p.d) + ' lb' : ''}</p></div>`
+  open(`<h2>Progress photos</h2>${have.length > 1 ? `<div class="chips">${have.map(([k, t]) => `<button type="button" data-a="pose:${k}" aria-pressed="${k === ui.pose}">${t}</button>`).join('')}</div>` : ''}
+  ${l.length > 1 ? `<div class="two vs">${side(A, 'shota', 'Before')}${side(B, 'shotb', 'After')}</div>${gap ? `<p>${apart(gap)} apart${wa && wb && wa !== wb ? `, ${wb > wa === B.d >= A.d ? 'up' : 'down'} ${Math.abs(wb - wa).toFixed(1).replace(/\.0$/, '')} lb` : ''}.</p>` : ''}` : `<button class="shotb" data-a="bigshot:${A.id}" aria-label="Open photo"><img class="shot1" src="${A.src}" alt="${ui.pose} photo from ${day3(A.d)}"></button><p>${day3(A.d)}${wa ? `, ${wa} lb` : ''}. Add another ${ui.pose} photo in about 4 weeks and they'll show side by side.</p>`}
+  <button class="go wide" data-a="newshot">Add a photo</button><p class="mute" style="margin-top:12px">Only on this phone. Tap a photo to save a copy or delete it.</p>`)
+}
+async function bigShot(id) {
+  const p = (await P.all()).find(x => x.id === id); if (!p) return; const w = shotWeight(p.d)
+  open(`<h2>${day3(p.d)}</h2><p class="mute">${POSES.find(x => x[0] === p.pose)[1]}${w ? `, ${w} lb` : ''}</p><img class="shot1 full" src="${p.src}" alt="Progress photo from ${day3(p.d)}"><div class="two"><button data-a="shots">Back</button><button data-a="sendshot:${id}">Save a copy</button></div><button class="link bad" data-a="delshot:${id}">Delete</button>`)
+}
+
 /* ---------- goals ---------- */
 function goalSheet() {
   const p = profile(), T = E.targets(p), g = T.kcal - T.burn
@@ -404,7 +453,7 @@ function goalSheet() {
 /* ---------- settings ---------- */
 function settings() {
   const u = S.status.user, T = E.targets(profile())
-  open(`<h2>Settings</h2><h3>Your targets</h3><p>${n0(T.kcal)} calories, ${T.p} g protein, ${T.c} g carbs, ${T.f} g fat.</p><button class="wide" data-a="goals" style="margin-bottom:10px">See why, or change them</button><button class="wide" data-a="requiz">Change my answers</button>
+  open(`<h2>Settings</h2><h3>Your targets</h3><p>${n0(T.kcal)} calories, ${T.p} g protein, ${T.c} g carbs, ${T.f} g fat.</p><button class="wide" data-a="goals" style="margin-bottom:10px">See why, or change them</button><button class="wide" data-a="gear" style="margin-bottom:10px">What I have at home</button><button class="wide" data-a="requiz">Change my answers</button>
   <h2 style="margin-top:28px">Food search</h2><button class="wide" data-a="costco" aria-pressed="${prefs().costco !== false}">Costco foods first: ${prefs().costco !== false ? 'on' : 'off'}</button>
   <h2 style="margin-top:28px">Food photos</h2>${aiKey() ? '<p>On. Your key is saved on this phone only.</p><button class="wide" data-a="keyoff">Remove the key</button>' : '<p>Take a picture and get a calorie guess. Free.</p><button class="wide" data-a="keyset">Set it up</button>'}
   <h2 style="margin-top:28px">Backup</h2>${u ? `<p>Signed in as ${esc(u.email)}. ${S.status.state === 'error' ? S.status.error : S.waiting() ? `${S.waiting()} changes waiting to be sent.` : 'Everything is backed up.'}</p><button class="wide" data-a="signout">Sign out</button>` : `<p>Everything is only on this phone right now. Make an account so you can't lose it.</p><button class="go wide" data-a="account">Turn on backup</button>`}
@@ -452,7 +501,7 @@ const A = {
   begin: k => { if (active()) return A.resume(); const { missing, ...plan } = E.session(k, planCtx(k)), w = { id: S.uid(), d: TODAY(), start: Date.now(), done: false, ...plan, v: 2 }; save(w); ui.v = null; ui.lift = true; ui.rest = 0; sheet.close(); render(false); awake() },
   resume: () => { ui.lift = true; ui.v = null; if (sheet.open) sheet.close(); render(false); awake() }, leave: () => { ui.lift = false; wake?.release?.(); render(false) },
   goto: i => { const w = active(), s = w.items[i].sets.findIndex(x => !x.ok); pick(w, +i, s < 0 ? 0 : s); render(false) }, set: s => { pick(active(), ui.i, +s); render() }, addset: () => { const w = active(); w.items[ui.i].sets.push({}); save(w); pick(w, ui.i, w.items[ui.i].sets.length - 1); render() },
-  dw: d => { readDials(); const w = active(), l = E.LIFT[w.items[ui.i].lift], own = w.place === 'home' && ['kb', 'db', 'db1'].includes(l.unit) ? profile().homeWeights : null, by = l.unit === 'cable' && ui.v.w < 30 ? 2.5 : 5; if (own?.length) { const o = +d > 0 ? own.find(x => x > ui.v.w) : [...own].reverse().find(x => x < ui.v.w); ui.v.w = o ?? ui.v.w } else ui.v.w = Math.max(0, ui.v.w + d * by); render() },
+  dw: d => { readDials(); const w = active(), l = E.LIFT[w.items[ui.i].lift], own = w.place === 'home' ? E.own(l, profile()) : null, by = l.unit === 'cable' && ui.v.w < 30 ? 2.5 : 5; if (own?.length) { const o = +d > 0 ? own.find(x => x > ui.v.w) : [...own].reverse().find(x => x < ui.v.w); ui.v.w = o ?? ui.v.w } else ui.v.w = Math.max(0, ui.v.w + d * by); render() },
   dr: d => { readDials(); ui.v.r = Math.max(0, ui.v.r + +d); render() }, left: k => { readDials(); ui.v.left = ui.v.left === +k ? null : +k; render() },
   log: () => {
     readDials(); const w = active(), x = w.items[ui.i], was = x.sets[ui.s]?.ok, i = ui.i; if (!(ui.v.r > 0)) return toast('Enter how many reps you did.')
@@ -495,6 +544,11 @@ const A = {
   copy: k => { const y = E.addDays(ui.foodDay, -1), ids = S.list('food').filter(f => f.d === y && f.meal === +k).map(({ id, ...f }, i) => { const n = S.uid(); S.put('food', n, { ...f, d: ui.foodDay, t: Date.now() + i }); return n }); render(); toast('Copied', () => ids.forEach(S.del)) },
   savemeal: k => open(`<h2>Save as one meal</h2><form data-f="meal"><input type="hidden" name="k" value="${k}">${field('Name', 'name', 'My ' + MEALS[k].toLowerCase(), 'required maxlength="60"')}<button class="go wide">Save</button></form>`),
   newsupp: () => suppForm(), supp: suppSheet, editsupp: id => suppForm(S.get(id)), delsupp: id => { S.del(id); sheet.close(); render(); toast('Deleted', () => S.undel(id)) }, delnote: (n, id) => { S.del(n); suppSheet(id) },
+  gear: gearSheet, shots: () => shotSheet(), newshot: () => newShot(), pose: k => { ui.pose = k; shotSheet() }, bigshot: id => bigShot(id),
+  shotpose: k => { ui.shot.pose = k; sheet.querySelectorAll('[data-a^=shotpose]').forEach(b => b.setAttribute('aria-pressed', b.dataset.a === 'shotpose:' + k)) },
+  saveshot: async () => { const s = ui.shot, d = $('#shotday').value || TODAY(); if (!s?.src) return; try { await P.put({ id: S.uid(), d: d > TODAY() ? TODAY() : d, pose: s.pose, src: s.src, t: Date.now() }) } catch (e) { console.warn(e); return $('#shotmsg').textContent = "Your phone didn't save that. It may be out of space." } localStorage.shots = 1; ui.pose = s.pose; ui.shot = null; await countShots(); render(); shotSheet(); toast('Saved on this phone') },
+  delshot: async id => { const p = (await P.all()).find(x => x.id === id); await P.del(id); await countShots(); render(); shotSheet(); toast('Deleted', async () => { await P.put(p); await countShots(); render(); if (sheet.open) shotSheet() }) },
+  sendshot: async id => { const p = (await P.all()).find(x => x.id === id), bin = Uint8Array.from(atob(p.src.split(',')[1]), c => c.charCodeAt(0)), f = new File([bin], `${p.d}-${p.pose}.jpg`, { type: 'image/jpeg' }); if (navigator.canShare?.({ files: [f] })) return navigator.share({ files: [f] }).catch(() => {}); const a = document.createElement('a'); a.href = URL.createObjectURL(f); a.download = f.name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000) },
   goals: goalSheet, autogoals: () => { setProfile({ proGoal: null, kcalAdj: 0 }); sheet.close(); render(); toast('Back to the suggested goals') },
   savegoals: () => {
     const k = Math.round(num($('#gkcal').value) || 0), g = Math.round(num($('#gpro').value) || 0), T = E.targets(profile()), no = m => { $('#goalmsg').textContent = m }
@@ -510,11 +564,15 @@ document.addEventListener('click', e => {
   const b = e.target.closest('[data-a]'); if (!b) return; const [a, ...args] = b.dataset.a.split(':'); A[a]?.(...args)
 })
 document.addEventListener('input', e => { if (e.target.id === 'q') { clearTimeout(ui.qt); ui.qt = setTimeout(() => { const q = $('#q'); if (q) $('#res').innerHTML = results(q.value) }, 90) } if (e.target.dataset.g) { snap().res.items[e.target.dataset.g].g = Math.min(5000, Math.max(0, num(e.target.value) || 0)); gsum() } if (e.target.id === 'x') { ui.x = num(e.target.value) || 0; xsum() } })
-document.addEventListener('change', e => { if (e.target.id === 'pics') return readPics(e.target.files); if (e.target.id === 'snapin') return e.target.files.length && addPics(e.target.files); if (e.target.id === 'boxg') { const s = snap(), top = sheet.scrollTop; s.meal = +picked(sheet, 'meal'); s.res.box.g = Math.min(1500, Math.max(0, num(e.target.value) || 0)); return import('./snap.js').then(m => { m.fit(s.res, (num(s.v.wt) || 0) * m.GRAMS[s.v.unit || 'oz'], true); guessSheet(); sheet.scrollTop = top }) } if (e.target.id === 'ate') { snap().res.ate = +e.target.value; return gsum() } if (e.target.id === 'pfile') { e.target.files[0]?.text().then(t => review(R.readWorkouts(t, TODAY()))); return } if (e.target.matches('[data-lift],[data-sets]')) return impCheck(); if (e.target.id === 'liftsel') { ui.chart = e.target.value; render() } if (e.target.id === 'w') { readDials(); render() } const k = e.target.dataset.say, v = e.target.value; if (k === 'place') { if (v === 'home') localStorage.home = TODAY(); else delete localStorage.home } else if (k) localStorage[k] = v === (k === 'time' ? String(profile().minutes || 60) : 'good') ? '' : `${TODAY()}|${v}`; if (k) { e.target.blur(); render() } })
+document.addEventListener('change', async e => {
+  if (e.target.id === 'shota' || e.target.id === 'shotb') { const top = sheet.scrollTop; await shotSheet($('#shota').value, $('#shotb').value); sheet.scrollTop = top; return }
+  if (e.target.id === 'shotin') { const f = e.target.files[0], day = $('#shotday').value, s = ui.shot; if (!f || !s) return; try { const { shrink } = await import('./snap.js'); s.src = (await shrink(f)).src } catch (x) { return $('#shotmsg').textContent = x.message } if (sheet.open && $('#shotin')) { newShot(); ui.shot = s; $('#shotday').value = day } return }
+  if (e.target.id === 'pics') return readPics(e.target.files); if (e.target.id === 'snapin') return e.target.files.length && addPics(e.target.files); if (e.target.id === 'boxg') { const s = snap(), top = sheet.scrollTop; s.meal = +picked(sheet, 'meal'); s.res.box.g = Math.min(1500, Math.max(0, num(e.target.value) || 0)); return import('./snap.js').then(m => { m.fit(s.res, (num(s.v.wt) || 0) * m.GRAMS[s.v.unit || 'oz'], true); guessSheet(); sheet.scrollTop = top }) } if (e.target.id === 'ate') { snap().res.ate = +e.target.value; return gsum() } if (e.target.id === 'pfile') { e.target.files[0]?.text().then(t => review(R.readWorkouts(t, TODAY()))); return } if (e.target.matches('[data-lift],[data-sets]')) return impCheck(); if (e.target.id === 'liftsel') { ui.chart = e.target.value; render() } if (e.target.id === 'w') { readDials(); render() } const k = e.target.dataset.say, v = e.target.value; if (k === 'place') { if (v === 'home') localStorage.home = TODAY(); else delete localStorage.home } else if (k) localStorage[k] = v === (k === 'time' ? String(profile().minutes || 60) : 'good') ? '' : `${TODAY()}|${v}`; if (k) { e.target.blur(); render() } })
 document.addEventListener('submit', async e => {
   e.preventDefault(); const f = e.target, v = n => f.elements[n]?.value.trim(), k = f.dataset.f
   if (k === 'quiz') { const err = readQuiz(f); if (err) return toast(err); if (++ui.q < Q.length) return render(false); const d = ui.draft, had = profile(), wt = !had || had.weight !== d.weight; ui.draft = null; ui.q = 0; ui.tab = 'today'; S.put('profile', 'profile', d); if (wt) S.put('weight', 'weight-' + TODAY(), { d: TODAY(), w: d.weight }); return render(false) }
   if (k === 'steps') { const n = num(v('n')); if (n == null || n > 200000) return toast('Check that number.'); S.put('steps', 'steps-' + TODAY(), { d: TODAY(), n: Math.round(n) }) }
+  if (k === 'gear') { const d = { ...profile(), home: picked(f, 'home'), barType: picked(f, 'barType') }, err = readGear(f, d); if (err) return $('#gearmsg').textContent = err; S.put('profile', 'profile', d); sheet.close(); render(); return toast('Saved. Home workouts use these now.') }
   if (k === 'weigh') { const w = num(v('w')); if (!(w >= 70 && w <= 600)) return toast('Check that number.'); S.put('weight', 'weight-' + TODAY(), { d: TODAY(), w }); setProfile({ weight: w }) }
   if (k === 'type') { const kcal = num(v('kcal')); if (kcal == null) return toast('Enter the calories.'); eat({ name: v('name'), per: '1 serving', kcal, p: num(v('p')) || 0, c: num(v('c')) || 0, f: num(v('f')) || 0, code: v('code') || null }) }
   if (k === 'snap') return guessFood($('#snapgo'))
@@ -534,5 +592,6 @@ document.addEventListener('submit', async e => {
 })
 let day0 = TODAY(); document.addEventListener('visibilitychange', () => { if (!document.hidden && TODAY() !== day0) { day0 = ui.foodDay = TODAY(); render() } })
 const typing = () => /INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName)
+const counted = countShots()
 await S.open(() => { if (!typing() && !(ui.draft && Object.keys(ui.draft).length)) { if (profile() && ui.draft) ui.draft = null; render() } })
-render(); if ('serviceWorker' in navigator) { const had = navigator.serviceWorker.controller; navigator.serviceWorker.register('sw.js'); navigator.serviceWorker.addEventListener('controllerchange', () => { if (had && !typing() && !sheet.open && !ui.lift && !ui.draft) location.reload() }) }
+await counted; render(); if ('serviceWorker' in navigator) { const had = navigator.serviceWorker.controller; navigator.serviceWorker.register('sw.js'); navigator.serviceWorker.addEventListener('controllerchange', () => { if (had && !typing() && !sheet.open && !ui.lift && !ui.draft) location.reload() }) }
