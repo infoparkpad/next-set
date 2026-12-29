@@ -51,6 +51,11 @@ test('reads estimates pasted from Claude', () => {
   assert.equal(E.readFood('hello'), null)
 })
 test('calories only change on enough weigh-ins', () => { const w = n => Array.from({ length: n }, (_, i) => ({ d: E.addDays(today, -i * 3), w: 185 })); assert.equal(E.calorieChange(P, w(3), today), null); assert.equal(E.calorieChange(P, w(6), today).add, 150); assert.equal(E.calorieChange({ ...P, kcalAdjDay: '2026-12-20' }, w(6), today), null) })
+test('one weigh-in a week is enough for calorie advice', () => {
+  const w = n => Array.from({ length: n }, (_, i) => ({ d: E.addDays(today, -i * 7), w: 185 })), adj = n => ({ ...P, kcalAdjDay: E.addDays(today, -n) })
+  assert.equal(E.calorieChange(P, w(3), today), null); assert.equal(E.calorieChange(P, w(4), today).add, 150)
+  assert.equal(E.calorieChange(adj(15), w(5), today), null); assert.equal(E.calorieChange(adj(28), w(5), today).add, 150)
+})
 test('ideas respect kitchen, allergies and time', () => { const i = E.ideas({ access: ['cafe'], avoid: ['egg'] }, { kcal: 500, p: 40, f: 20 }, 12, 9); assert.ok(i.length); i.forEach(x => { assert.ok(x.at.includes('cafe')); assert.ok(!x.has.includes('egg')) }); assert.ok(E.ideas(P, { kcal: 300, p: 40, f: 5 }, 8).length === 3) })
 test('low steps and high fat is called out with a plan for tomorrow', () => { const c = E.checkin(today, C({ steps: [{ d: today, n: 2100 }], foods: [{ d: today, kcal: 2900, p: 90, c: 200, f: 190 }] })); assert.equal(c.head, 'Low activity and high fat'); assert.ok(c.next.some(x => /walk/.test(x))); assert.ok(c.next.some(x => /leaner/.test(x))); assert.ok(E.checkin(today, C()).empty) })
 test('supplement view compares before and during', () => { const b = 'barbell-bench-press', r = E.compare({ start: '2026-11-30' }, C({ workouts: [W('2026-11-05', 'A', [b, [100, 5]]), W('2026-11-26', 'A', [b, [103, 5]]), W('2026-12-03', 'A', [b, [105, 5]]), W('2026-12-24', 'A', [b, [115, 5]])] })); assert.ok(r.during.strength > r.before.strength && r.before.strength > 0); assert.equal(r.days, 29) })

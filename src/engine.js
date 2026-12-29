@@ -431,7 +431,9 @@ export function trend(weights, today, days = 21) {
   return { week: slope * 7, pct: slope * 7 / my * 100, now: my + slope * (x.at(-1) - mx), n: w.length, span: x.at(-1) }
 }
 export function calorieChange(p, weights, today) {
-  const t = trend(weights, today); if (!t || t.n < 5 || t.span < 12 || (p.kcalAdjDay && between(p.kcalAdjDay, today) < 14)) return null
+  // Several weigh-ins a week read in 3 weeks. One a week needs longer, and after a change it waits until the old weights are mostly out of view.
+  const since = p.kcalAdjDay ? between(p.kcalAdjDay, today) : 99, quick = trend(weights, today), slow = trend(weights, today, 35)
+  const t = quick?.n >= 5 && quick.span >= 12 ? since >= 14 && quick : slow?.n >= 4 && slow.span >= 20 && since >= 28 && slow; if (!t) return null
   const [lo, hi] = { bulk: p.level === 'new' ? [.2, .7] : [.1, .5], cut: [-1, -.3], both: [-.3, .2] }[p.goal || 'bulk'], r = Math.abs(t.week).toFixed(1), dir = t.week >= 0 ? 'gaining' : 'losing'
   if (t.pct < lo) return { add: 150, text: `You're ${dir} about ${r} lb a week, which is ${p.goal === 'cut' ? 'fast' : 'slow'} for your goal. Add 150 calories a day?` }
   if (t.pct > hi) return { add: -150, text: `You're ${dir} about ${r} lb a week. ${p.goal === 'cut' ? 'That is slow for losing fat.' : 'Much of anything faster than this is fat.'} Take away 150 calories a day?` }
