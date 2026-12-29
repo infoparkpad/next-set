@@ -212,7 +212,7 @@ function vFood() {
   const before = MEALS.map((m, k) => [m, k, c.foods.filter(x => x.d === y && x.meal === k)]).filter(([, k, f]) => f.length && !foods.some(x => x.meal === k))
   quick = saved().filter(f => !foods.some(x => x.name === f.name)).slice(0, 6)
   return `<div class="top"><h1>Food</h1><button class="ico" data-a="foodday:-1" aria-label="Day before">${I.prev}</button><b>${nice(d)}</b><button class="ico" data-a="foodday:1" aria-label="Day after" ${d >= TODAY() ? 'disabled' : ''}>${I.next}</button></div>
-  <div class="card"><span class="num" style="font-size:40px;font-weight:700;line-height:1">${n0(t.kcal)}</span> <span class="mute">of ${n0(T.kcal)} calories</span>${macro('Protein', t.p, T.p)}${macro('Carbs', t.c, T.c)}${macro('Fat', t.f, T.f)}</div>
+  <div class="card"><span class="num" style="font-size:40px;font-weight:700;line-height:1">${n0(t.kcal)}</span> <span class="mute">of ${n0(T.kcal)} calories</span>${macro('Protein', t.p, T.p)}${macro('Carbs', t.c, T.c)}${macro('Fat', t.f, T.f)}<button class="link" data-a="goals">See why, or change these</button></div>
   <input id="q" type="search" placeholder="Search, or paste an estimate" aria-label="Search foods, or paste an estimate" autocomplete="off"><div class="two" style="margin-top:10px"><button class="go" data-a="photo">Take a photo</button><button data-a="scan">Scan barcode</button></div><button class="link" data-a="type">Type the numbers instead</button>
   <div id="res">${results('')}</div>
   <section class="part"><h2>${d === TODAY() ? 'Eaten today' : `Eaten ${day}`}</h2>${foods.length ? `<p class="mute">These count. Tap one to change or delete it.</p>${MEALS.map((m, k) => { const f = foods.filter(x => x.meal === k); return f.length ? `<h3 class="meal"><span>${m}</span>${f.length > 1 ? `<span class="mute">${n0(E.sumFood(f).kcal)} calories</span>` : ''}</h3>${f.map(x => foodRow(x, 'editfood', x.id)).join('')}${f.length > 1 ? `<button class="link" data-a="savemeal:${k}">Save as one meal</button>` : ''}` : '' }).join('')}` : `<p class="mute">Nothing logged.</p>`}</section>
@@ -389,10 +389,18 @@ function impSave() {
   ${mine.length ? `<h3 style="margin-top:20px">Keep your own lifts in the plan?</h3><p>${mine.map(x => `${E.LIFT[x.to].name} instead of ${low(E.LIFT[x.from].name)}.`).join(' ')}</p><button class="go wide" data-a="usemine">Use my lifts</button><button class="wide" data-a="close" style="margin-top:10px">Keep the plan as it is</button>` : '<button class="go wide" data-a="close">Done</button>'}<button class="link bad" data-a="impundo">Undo, take ${ids.length === 1 ? 'it' : 'them'} back out</button>`)
 }
 
+/* ---------- goals ---------- */
+function goalSheet() {
+  const p = profile(), T = E.targets(p), g = T.kcal - T.burn
+  if (!T.burn) return open(`<h2>Your goals</h2><p>These are starter numbers. Add your weight, height and age and I'll work out yours.</p><button class="go wide" data-a="requiz">Answer the questions</button>`)
+  open(`<h2>Your goals</h2><div class="two low"><label>Calories<input id="gkcal" inputmode="numeric" autocomplete="off" value="${T.kcal}"></label><label>Protein, in grams<input id="gpro" inputmode="numeric" autocomplete="off" value="${T.p}"></label></div><p id="goalmsg" class="warn" role="alert"></p><button class="go wide" data-a="savegoals">Save</button>${T.p !== T.sug || T.kcal !== T.auto ? `<button class="link" data-a="autogoals">Go back to ${n0(T.auto)} calories and ${T.sug} g</button>` : ''}
+  <h2 style="margin-top:26px">Where they come from</h2><p><b>Calories.</b> You burn about ${n0(T.burn)} on a normal day, going by your weight (${p.weight} lb), height, age, job and training days. ${Math.abs(g) < 50 ? 'Your goal matches that, so your weight should hold.' : g > 0 ? `Your goal is ${n0(g)} more, so you gain slowly.` : `Your goal is ${n0(-g)} less, so you lose slowly.`}</p><p><b>Protein.</b> About 1 g for each pound you weigh${p.weight > p.height * 2.9 ? ', capped for your height' : ''}, which gives ${T.sug} g. Most people build muscle well on a bit less, so a day at ${Math.round(T.sug * .8 / 5) * 5} g is still a good day.</p><p><b>Fat.</b> A bit over a quarter of your calories.</p><p><b>Carbs.</b> Whatever is left. If you raise protein, carbs come down.</p><p class="mute">These are estimates. Your weight trend is the real test, so weigh in a few times a week.</p><button class="wide" data-a="requiz">Change my weight or answers</button>`)
+}
+
 /* ---------- settings ---------- */
 function settings() {
   const u = S.status.user, T = E.targets(profile())
-  open(`<h2>Settings</h2><h3>Your targets</h3><p>${n0(T.kcal)} calories, ${T.p} g protein, ${T.c} g carbs, ${T.f} g fat.</p><button class="wide" data-a="requiz">Change my answers</button>
+  open(`<h2>Settings</h2><h3>Your targets</h3><p>${n0(T.kcal)} calories, ${T.p} g protein, ${T.c} g carbs, ${T.f} g fat.</p><button class="wide" data-a="goals" style="margin-bottom:10px">See why, or change them</button><button class="wide" data-a="requiz">Change my answers</button>
   <h2 style="margin-top:28px">Food search</h2><button class="wide" data-a="costco" aria-pressed="${prefs().costco !== false}">Costco foods first: ${prefs().costco !== false ? 'on' : 'off'}</button>
   <h2 style="margin-top:28px">Food photos</h2>${aiKey() ? '<p>On. Your key is saved on this phone only.</p><button class="wide" data-a="keyoff">Remove the key</button>' : '<p>Take a picture and get a calorie guess. Free.</p><button class="wide" data-a="keyset">Set it up</button>'}
   <h2 style="margin-top:28px">Backup</h2>${u ? `<p>Signed in as ${esc(u.email)}. ${S.status.state === 'error' ? S.status.error : S.waiting() ? `${S.waiting()} changes waiting to be sent.` : 'Everything is backed up.'}</p><button class="wide" data-a="signout">Sign out</button>` : `<p>Everything is only on this phone right now. Make an account so you can't lose it.</p><button class="go wide" data-a="account">Turn on backup</button>`}
@@ -483,6 +491,12 @@ const A = {
   copy: k => { const y = E.addDays(ui.foodDay, -1), ids = S.list('food').filter(f => f.d === y && f.meal === +k).map(({ id, ...f }, i) => { const n = S.uid(); S.put('food', n, { ...f, d: ui.foodDay, t: Date.now() + i }); return n }); render(); toast('Copied', () => ids.forEach(S.del)) },
   savemeal: k => open(`<h2>Save as one meal</h2><form data-f="meal"><input type="hidden" name="k" value="${k}">${field('Name', 'name', 'My ' + MEALS[k].toLowerCase(), 'required maxlength="60"')}<button class="go wide">Save</button></form>`),
   newsupp: () => suppForm(), supp: suppSheet, editsupp: id => suppForm(S.get(id)), delsupp: id => { S.del(id); sheet.close(); render(); toast('Deleted', () => S.undel(id)) }, delnote: (n, id) => { S.del(n); suppSheet(id) },
+  goals: goalSheet, autogoals: () => { setProfile({ proGoal: null, kcalAdj: 0 }); sheet.close(); render(); toast('Back to the suggested goals') },
+  savegoals: () => {
+    const k = Math.round(num($('#gkcal').value) || 0), g = Math.round(num($('#gpro').value) || 0), T = E.targets(profile()), no = m => { $('#goalmsg').textContent = m }
+    if (k < 1200 || k > 6000) return no('Calories should be between 1,200 and 6,000.'); if (g < 50 || g > 350) return no('Protein should be between 50 and 350 g.'); if (g * 4 > k * .5) return no("That's more than half your calories from protein. Raise calories or lower protein.")
+    setProfile({ proGoal: g === T.sug ? null : g, ...(k !== T.kcal ? { kcalAdj: k - T.auto, kcalAdjDay: TODAY() } : {}) }); sheet.close(); render(); toast('Goals saved')
+  },
   requiz: () => { ui.draft = { ...profile() }; ui.q = 0; sheet.close(); render(false) }, qback: () => { if (ui.q) { ui.q--; render(false) } else if (profile()) { ui.draft = null; render(false) } else account() },
   account: () => account(), signout: async () => { await S.sb.auth.signOut(); sheet.close(); toast('Signed out. Your data is still on this phone.') }, stepsetup: stepSetup,
   export: () => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify(S.dump(), null, 1)], { type: 'application/json' })); a.download = `next-set-${TODAY()}.json`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000) },

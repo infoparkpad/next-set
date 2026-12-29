@@ -390,8 +390,9 @@ export function targets(p) {
   const kg = p.weight / 2.2046, cm = p.height * 2.54, bmr = 10 * kg + 6.25 * cm - 5 * p.age + (p.sex === 'female' ? -161 : 5)
   const move = { desk: 1.35, mixed: 1.5, feet: 1.65 }[p.job || 'mixed'] + .02 * ((p.gymDays || 0) + (p.homeDays || 0))
   const extra = { bulk: p.level === 'new' ? 350 : 250, cut: -400, both: 0 }[p.goal || 'bulk'], kcal = Math.round((bmr * move + extra + (p.kcalAdj || 0)) / 50) * 50
-  const pro = Math.round(Math.min(p.weight, p.height * 2.9) * .82 / 5) * 5, f = Math.round(kcal * .28 / 9 / 5) * 5
-  return { kcal, p: pro, f, c: Math.max(0, Math.round((kcal - pro * 4 - f * 9) / 4 / 5) * 5) }
+  // About 1 g a pound, the high end of what studies support for building muscle. Capped by height, since extra body fat doesn't need it.
+  const sug = Math.round(Math.min(p.weight, p.height * 2.9) / 5) * 5, pro = p.proGoal || sug, f = Math.round(kcal * .28 / 9 / 5) * 5
+  return { kcal, p: pro, f, c: Math.max(0, Math.round((kcal - pro * 4 - f * 9) / 4 / 5) * 5), sug, burn: Math.round(bmr * move / 50) * 50, auto: Math.round((bmr * move + extra) / 50) * 50 }
 }
 export const sumFood = foods => foods.reduce((t, x) => ({ kcal: t.kcal + x.kcal, p: t.p + x.p, c: t.c + x.c, f: t.f + x.f, n: t.n + 1 }), { kcal: 0, p: 0, c: 0, f: 0, n: 0 })
 /** Reads lines like "Chicken bowl: 650 kcal, 45p 60c 22f". */

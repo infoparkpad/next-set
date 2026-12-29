@@ -43,7 +43,7 @@ test('one new lift a week, only after four workouts, never a main lift, never re
 })
 test('volume counts the main muscle once and helpers half', () => { const v = E.volume([W(today, 'A', ['barbell-bench-press', [135, 5], [135, 5]])], today, today); assert.equal(v.Chest, 2); assert.equal(v.Triceps, 1); assert.equal(v.Quads, 0) })
 test('records need a past to beat', () => { const a = W('2026-12-20', 'A', ['barbell-bench-press', [135, 5]]), b = W('2026-12-24', 'A', ['barbell-bench-press', [140, 5]]); assert.equal(E.records([a], a).length, 0); assert.equal(E.records([a, b], b).length, 1) })
-test('food targets add up', () => { const T = E.targets(P); assert.ok(T.kcal > 2600 && T.kcal < 3400, JSON.stringify(T)); assert.ok(Math.abs(T.p * 4 + T.c * 4 + T.f * 9 - T.kcal) < 30); assert.ok(T.p >= 140 && T.p <= 170) })
+test('food targets add up', () => { const T = E.targets(P); assert.ok(T.kcal > 2600 && T.kcal < 3400, JSON.stringify(T)); assert.ok(Math.abs(T.p * 4 + T.c * 4 + T.f * 9 - T.kcal) < 30); assert.ok(T.p >= 170 && T.p <= 200); const mine = E.targets({ ...P, proGoal: 210 }); assert.equal(mine.p, 210); assert.equal(mine.kcal, T.kcal); assert.ok(mine.c < T.c); assert.ok(E.targets({ ...P, weight: 320 }).p < 230) })
 test('reads estimates pasted from Claude', () => {
   assert.deepEqual(E.readFood('Chicken bowl: 650 kcal, 45p 60c 22f'), { name: 'Chicken bowl', kcal: 650, p: 45, c: 60, f: 22 })
   assert.deepEqual(E.readFood('Steak and eggs - 1,020 calories, 62g protein, 40 g carbs, 58g fat'), { name: 'Steak and eggs', kcal: 1020, p: 62, c: 40, f: 58 })
