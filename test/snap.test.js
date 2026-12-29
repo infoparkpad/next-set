@@ -1,6 +1,11 @@
-import test from 'node:test'; import assert from 'node:assert/strict'; import { clean, total, order, prompt, guess } from '../src/snap.js'
+import test from 'node:test'; import assert from 'node:assert/strict'; import { clean, fit, total, order, prompt, guess } from '../src/snap.js'
 const ANS = { name: 'Pasta', items: [{ name: 'Rigatoni', how: '2 cups', grams: 280, kcal: 440, protein: 15, carbs: 88, fat: 3 }, { name: 'Sausage', grams: 100, kcal: 300, protein: 18, carbs: 2, fat: 25 }], low: 600, high: 900, assumed: [], questions: [{ q: 'Pork?', options: ['Yes', 'No'] }] }
 test('adds up, and follows weight and amount eaten', () => { const r = clean('```json\n' + JSON.stringify(ANS) + '\n```'); let t = total(r); assert.equal(t.kcal, 740); assert.deepEqual([t.low, t.high], [600, 900]); r.items[1].g = 50; assert.equal(total(r).kcal, 590); r.ate = .5; t = total(r); assert.equal(t.kcal, 295); assert.equal(t.g, 165) })
+test('the scale wins, with or without the container', () => {
+  const mk = () => clean({ ...ANS, container: { looks: 'plastic box', oz: 28, grams: 40 } }); let r = fit(mk(), 420, true); assert.equal(r.items.reduce((t, x) => t + x.g, 0), 380); assert.equal(Math.round(total(r).kcal), 740)
+  r = fit(mk(), 190, false); assert.equal(Math.round(total(r).kcal), 370); assert.equal(total(r).high, 450); r = fit(mk(), 41, true); assert.equal(r.box.odd, true); assert.equal(total(r).kcal, 740); assert.equal(total(fit(mk(), 0, true)).kcal, 740)
+})
+test('no sample food to copy, and it has to ask', () => { const p = prompt({ 'Made at': 'Restaurant or takeout' }, 1); assert.doesNotMatch(p, /sausage|rigatoni|pork|chicken/i); assert.match(p, /don't quietly pick one/); assert.match(p, /heavy hand with oil/) })
 test('bad answers are safe', () => { assert.equal(clean('{"items":[]}'), null); assert.throws(() => clean('sorry')); const r = clean({ items: [{ grams: 'x', kcal: -5, protein: 1e9 }] }); assert.deepEqual([r.items[0].g, r.items[0].kcal, r.items[0].p], [1, 0, 400]) })
 test('picks free models that can see', () => { assert.deepEqual(order(['gemini-2.5-pro', 'gemini-2.5-flash', 'gemini-2.5-flash-lite', 'gemini-3.5-flash', 'gemini-3-flash-image', 'gemini-flash-latest', 'gemma-3', 'gemini-2.5-flash-preview-tts'], null), ['gemini-flash-latest', 'gemini-3.5-flash', 'gemini-2.5-flash', 'gemini-2.5-flash-lite']) })
 test('only what was filled in is sent', () => { const p = prompt({ Container: 'Bowl', Notes: '' }, 1); assert.match(p, /Container: Bowl/); assert.doesNotMatch(p, /Notes:/) })

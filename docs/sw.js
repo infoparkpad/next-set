@@ -1,4 +1,4 @@
-const V = 'app-b869f992df', SHELL = ["./","style.css","manifest.webmanifest","fonts/barlow-condensed-latin-600-normal.woff2","fonts/barlow-condensed-latin-700-normal.woff2","zxing_reader.wasm","js/app.js","js/src-C4P2DKOD.js","js/player-2ONZMMTU.js","js/scan-7W4QDAI7.js","js/snap-Q24WWV73.js","js/chunk-JVHWUGXG.js"]
+const V = 'app-c3ae7751ff', SHELL = ["./","style.css","manifest.webmanifest","fonts/barlow-condensed-latin-600-normal.woff2","fonts/barlow-condensed-latin-700-normal.woff2","zxing_reader.wasm","js/app.js","js/src-C4P2DKOD.js","js/player-2ONZMMTU.js","js/scan-7W4QDAI7.js","js/snap-5AYTQC6C.js","js/chunk-JVHWUGXG.js"]
 self.addEventListener('install', e => e.waitUntil(caches.open(V).then(c => c.addAll(SHELL.map(u => new Request(u, { cache: 'reload' })))).then(() => self.skipWaiting())))
 self.addEventListener('activate', e => e.waitUntil(caches.keys().then(k => Promise.all(k.filter(x => x.startsWith('app-') && x !== V).map(x => caches.delete(x)))).then(() => self.clients.claim())))
 self.addEventListener('fetch', e => {
