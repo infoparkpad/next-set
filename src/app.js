@@ -263,15 +263,19 @@ async function guessFood(btn) {
   if (err?.key) return keySheet(err.message); if (err) { const m = err.name === 'AbortError' ? 'That took too long. Try again.' : err.message; if (s.res) { guessSheet(); return $('#snapmsg').textContent = m } s.msg = m; return snapSheet() } guessSheet()
 }
 function guessSheet() {
-  const s = snap(), r = s.res
-  open(`<h2>${esc(r.name)}</h2><span class="num" id="gk" style="font-size:56px;font-weight:700;line-height:1"></span> <span class="mute">calories, best guess</span><p id="gr"></p><p id="gm" class="num" style="font-size:22px"></p>
-  <label>How much did you eat?<select id="ate">${[[1, 'All of it'], [.75, 'Three quarters'], [.5, 'Half'], [.25, 'One quarter']].map(([v, n]) => `<option value="${v}" ${v === r.ate ? 'selected' : ''}>${n}</option>`).join('')}</select></label>
-  ${chips('meal', MEALS.map((m, i) => [String(i), m]), String(s.meal ?? mealNow()))}<button class="go wide" data-a="addguess">Add</button><p id="snapmsg" class="warn" role="alert"></p>
-  ${r.qs.length ? `<h2 style="margin-top:22px">This would help</h2>${r.qs.map((q, i) => `<p style="margin:10px 0 0"><b>${esc(q.q)}</b></p><div class="chips" style="margin-bottom:8px">${q.a.map((a, j) => `<button type="button" data-a="answer:${i}:${j}" aria-pressed="${s.ans[q.q] === a}">${esc(a)}</button>`).join('')}</div>`).join('')}<button class="wide" data-a="reguess" ${r.qs.some(q => s.ans[q.q]) ? '' : 'disabled'}>Guess again with that</button>` : ''}
-  ${boxPart()}
+  const s = snap(), r = s.res, counted = r.items.filter(x => x.n0)
+  open(`<h2>${esc(r.name)}</h2><span class="num" id="gk" style="font-size:56px;font-weight:700;line-height:1"></span> <span class="mute">calories, best guess</span><p id="gr"></p><p id="gm" class="num" style="font-size:22px"></p>${r.see ? `<p>${esc(r.see)}</p>` : ''}
+  ${counted.length || r.qs.length ? `<h2 style="margin-top:22px">Quick check</h2>${counted.map(x => `<div class="count1"><p><b>How many ${esc(x.unit || x.name)}?</b><small>I count about ${x.n0}.</small></p><button data-a="piece:${x.id}:-1" aria-label="Fewer">−</button><span class="num" id="n${x.id}"></span><button data-a="piece:${x.id}:1" aria-label="More">+</button></div>`).join('')}${r.qs.map((q, i) => `<div class="qq"><b>${esc(q.q)}</b>${q.a[q.best] && r.pick[i] == null ? `<small>My guess: ${esc(q.a[q.best].t)}. Tap to confirm or change it.</small>` : ''}<div class="chips" style="margin-bottom:4px">${q.a.map((o, j) => `<button type="button" data-a="answer:${i}:${j}" aria-pressed="${r.pick[i] === j}">${esc(o.t)}</button>`).join('')}</div></div>`).join('')}` : ''}
   <h2 style="margin-top:22px">What's in it</h2><p class="mute">Fix the grams if you know them.</p>${r.items.map((x, i) => `<div class="item"><span><b>${esc(x.name)}</b><small>${esc(x.how)}</small></span><input data-g="${i}" inputmode="decimal" value="${x.g}" aria-label="Grams of ${esc(x.name)}"><small>g</small><span class="num" id="gi${i}"></span><button class="ico" data-a="noitem:${i}" aria-label="Remove ${esc(x.name)}">${I.x}</button></div>`).join('')}
-  ${r.notes.length ? `<h2 style="margin-top:22px">What it assumed</h2><ul>${r.notes.map(n => `<li>${esc(n)}</li>`).join('')}</ul>` : ''}<div class="two" style="margin-top:16px"><button data-a="snapedit">Change details</button><button data-a="snapnew">New photo</button></div>`); gsum()
+  ${boxPart()}
+  <h2 style="margin-top:22px">Something off?</h2><label>Tell it what it missed<input id="fixit" autocomplete="off" maxlength="300" placeholder="There's granola at the bottom"></label><button class="wide" data-a="reguess">Look again</button><p id="snapmsg" class="warn" role="alert"></p>
+  ${r.notes.length ? `<h2 style="margin-top:22px">What it assumed</h2><ul>${r.notes.map(n => `<li>${esc(n)}</li>`).join('')}</ul>` : ''}
+  <h2 style="margin-top:22px">Log it</h2><label>How much did you eat?<select id="ate">${[[1, 'All of it'], [.75, 'Three quarters'], [.5, 'Half'], [.25, 'One quarter']].map(([v, n]) => `<option value="${v}" ${v === r.ate ? 'selected' : ''}>${n}</option>`).join('')}</select></label>
+  ${chips('meal', MEALS.map((m, i) => [String(i), m]), String(s.meal ?? mealNow()))}<div class="two"><button data-a="snapedit">Change details</button><button data-a="snapnew">New photo</button></div>
+  <div class="stick"><button class="go wide" data-a="addguess" id="ga">Add</button></div>`); gsum()
 }
+// Redraws after a tap without losing the place on the page.
+const again = fn => import('./snap.js').then(m => { const s = snap(), top = sheet.scrollTop, note = $('#fixit')?.value; s.meal = +picked(sheet, 'meal'); fn(m, s.res, s); guessSheet(); if (note) $('#fixit').value = note; sheet.scrollTop = top })
 // What it thinks the container is, so a wrong guess is easy to spot and fix.
 function boxPart() {
   const s = snap(), r = s.res, b = r.box, set = s.v.size; if (!b.looks && !r.withBox && !b.odd) return ''
@@ -280,7 +284,7 @@ function boxPart() {
   ${b.oz && !set ? `<div class="wt" style="grid-template-columns:1fr auto;margin-bottom:8px"><input id="boxoz" inputmode="decimal" placeholder="${b.oz}" aria-label="Real container size in ounces"><button data-a="boxsize">Set size in oz</button></div>` : ''}`
 }
 async function gsum() {
-  const { total } = await import('./snap.js'), r = snap().res, t = total(r); if (!$('#gk')) return t
+  const { total, pieces } = await import('./snap.js'), r = snap().res, t = total(r); if (!$('#gk')) return t; $('#ga').textContent = `Add ${n0(t.kcal)} calories`; for (const x of r.items) if (x.n0) $('#n' + x.id).textContent = pieces(x)
   $('#gk').textContent = n0(t.kcal); $('#gm').textContent = `${n0(t.p)} g protein, ${n0(t.c)} g carbs, ${n0(t.f)} g fat`; $('#gr').textContent = t.high ? `Most likely between ${n0(t.low)} and ${n0(t.high)}.` : ''; r.items.forEach((x, i) => { $('#gi' + i).textContent = n0(x.kcal * x.g / x.g0) }); return t
 }
 const ASK = 'Estimate the calories and macros in this meal, including likely cooking oil. Reply with one line only, like this: Chicken bowl: 650 kcal, 45p 60c 22f'
@@ -459,7 +463,8 @@ const A = {
   idea: name => { const all = E.ideas(profile(), { kcal: 500, p: 40, f: 20 }, new Date().getHours(), 99), i = all.find(x => x.name === name); ui.foodDay = TODAY(); if (i) amountSheet({ name: i.name, per: '1 serving', kcal: i.kcal, p: i.p, c: i.c, f: i.f }) },
   foodday: n => { ui.foodDay = E.addDays(ui.foodDay, +n); render() }, scan: scanSheet, type: () => typeSheet(),
   photo: () => { const s = ui.snap; s?.res ? guessSheet() : snapSheet() }, nopic: i => { keepSnap(); snap().pics.splice(+i, 1); snapSheet() }, snapedit: () => snapSheet(), snapnew: () => { ui.snap = newSnap(); snapSheet() },
-  answer: (i, j) => { const s = snap(), q = s.res.qs[i], a = q.a[j], top = sheet.scrollTop; s.meal = +picked(sheet, 'meal'); if (s.ans[q.q] === a) delete s.ans[q.q]; else s.ans[q.q] = a; guessSheet(); sheet.scrollTop = top }, reguess: () => guessFood(sheet.querySelector('[data-a=reguess]')),
+  answer: (i, j) => again((m, r, s) => { m.answer(r, +i, +j); s.ans[r.qs[i].q] = r.qs[i].a[j].t }), piece: (id, d) => again((m, r, s) => { const x = r.items.find(y => String(y.id) === id), n = Math.max(0, m.pieces(x) + +d); m.setPieces(r, id, n); s.ans[`How many ${x.unit || x.name}`] = String(n) }),
+  reguess: () => { const s = snap(), t = $('#fixit').value.trim(); if (!t && !Object.keys(s.ans).length) return $('#snapmsg').textContent = 'Tell it what to look for first.'; if (t) s.v.note = [s.v.note, t].filter(Boolean).join('. '); guessFood(sheet.querySelector('[data-a=reguess]')) },
   noitem: i => { const s = snap(), top = sheet.scrollTop; s.meal = +picked(sheet, 'meal'); s.res.items.splice(+i, 1); if (!s.res.items.length) { s.res = null; return snapSheet() } guessSheet(); sheet.scrollTop = top },
   addguess: async () => { const meal = +picked(sheet, 'meal'), t = await gsum(), r = v => Math.round(v), n = snap().res.name; if (!(t.kcal > 0)) return $('#snapmsg').textContent = 'Nothing to add yet.'; eat({ name: n, per: `Photo guess, about ${r(t.g)} g of food`, kcal: r(t.kcal), p: r(t.p), c: r(t.c), f: r(t.f) }, 1, meal); ui.snap = null; sheet.close(); render() },
   boxsize: () => { const n = num($('#boxoz').value) || snap().res.box.oz, s = snap(); s.v.size = `${n} oz`; guessFood(sheet.querySelector('[data-a=boxsize]')) },
