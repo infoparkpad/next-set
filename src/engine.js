@@ -389,10 +389,11 @@ export function targets(p) {
   if (!p?.weight || !p.height || !p.age) return { kcal: 2600, p: 160, f: 80, c: 310 }
   const kg = p.weight / 2.2046, cm = p.height * 2.54, bmr = 10 * kg + 6.25 * cm - 5 * p.age + (p.sex === 'female' ? -161 : 5)
   const move = { desk: 1.35, mixed: 1.5, feet: 1.65 }[p.job || 'mixed'] + .02 * ((p.gymDays || 0) + (p.homeDays || 0))
-  const extra = { bulk: p.level === 'new' ? 350 : 250, cut: -400, both: 0 }[p.goal || 'bulk'], kcal = Math.round((bmr * move + extra + (p.kcalAdj || 0)) / 50) * 50
-  // About 1 g a pound, the high end of what studies support for building muscle. Capped by height, since extra body fat doesn't need it.
-  const sug = Math.round(Math.min(p.weight, p.height * 2.9) / 5) * 5, pro = p.proGoal || sug, f = Math.round(kcal * .28 / 9 / 5) * 5
-  return { kcal, p: pro, f, c: Math.max(0, Math.round((kcal - pro * 4 - f * 9) / 4 / 5) * 5), sug, burn: Math.round(bmr * move / 50) * 50, auto: Math.round((bmr * move + extra) / 50) * 50 }
+  // Surplus of 5 to 20%, smaller with more training behind you (Helms 2023, Iraki 2019).
+  const extra = { bulk: bmr * move * ({ new: .15, some: .1 }[p.level] || .07), cut: -400, both: 0 }[p.goal || 'bulk'], kcal = Math.round((bmr * move + extra + (p.kcalAdj || 0)) / 50) * 50
+  // 1.6 to 2.2 g per kg (Morton 2018). The goal is the top, `low` is the bottom. Capped by height, since extra body fat doesn't need it.
+  const lean = Math.min(p.weight, p.height * 2.9), sug = Math.round(lean / 5) * 5, low = Math.round(lean / 2.2046 * 1.6 / 5) * 5, pro = p.proGoal || sug, f = Math.round(kcal * .28 / 9 / 5) * 5
+  return { kcal, p: pro, f, c: Math.max(0, Math.round((kcal - pro * 4 - f * 9) / 4 / 5) * 5), sug, low, burn: Math.round(bmr * move / 50) * 50, auto: Math.round((bmr * move + extra) / 50) * 50 }
 }
 export const sumFood = foods => foods.reduce((t, x) => ({ kcal: t.kcal + x.kcal, p: t.p + x.p, c: t.c + x.c, f: t.f + x.f, n: t.n + 1 }), { kcal: 0, p: 0, c: 0, f: 0, n: 0 })
 /** Reads lines like "Chicken bowl: 650 kcal, 45p 60c 22f". */
@@ -436,7 +437,7 @@ export function checkin(d, ctx) {
   if (w.length) good.push(`You trained: ${w.map(doneName).join(' and ')}.`)
   if (steps != null) steps >= goal ? good.push(`${steps.toLocaleString()} steps, past your goal.`) : steps < goal * .6 ? bad.push(`Low activity: ${steps.toLocaleString()} steps.`) : 0
   if (t.n) {
-    if (t.p >= T.p * .9) good.push(`Protein is on target at ${k(t.p)} g.`); else bad.push(`Protein is ${k(T.p - t.p)} g short.`)
+    if (t.p >= T.p * .9) good.push(`Protein is on target at ${k(t.p)} g.`); else if (T.low && t.p >= T.low) good.push(`Protein was ${k(t.p)} g. That's under your goal but still inside the range studies support.`); else bad.push(`Protein is ${k(T.p - t.p)} g short.`)
     if (t.kcal > 800 && t.f * 9 / t.kcal > .4) bad.push(`Fat was high: ${k(t.f * 9 / t.kcal * 100)}% of your calories.`)
     if (t.kcal > T.kcal * 1.15) bad.push(`You ate ${k(t.kcal - T.kcal)} calories over your target.`)
     else if (t.kcal < T.kcal * .8) bad.push(bulk ? `You are ${k(T.kcal - t.kcal)} calories short, and you need them to grow.` : `You are ${k(T.kcal - t.kcal)} calories under. That is a bigger cut than planned.`)
@@ -444,7 +445,7 @@ export function checkin(d, ctx) {
   }
   const lowSteps = steps != null && steps < goal * .6, fatty = t.kcal > 800 && t.f * 9 / t.kcal > .4
   if (lowSteps) next.push('Take a 20-minute walk tomorrow. That is roughly 2,000 steps.')
-  if (t.n && t.p < T.p * .9) next.push(`Get ${k(T.p / 4 / 5) * 5} g of protein at breakfast so you aren't chasing it at night.`)
+  if (t.n && t.p < (T.low || T.p * .9) && t.p < T.p * .9) next.push(`Get ${k(T.p / 4 / 5) * 5} g of protein at breakfast so you aren't chasing it at night.`)
   if (fatty) next.push('Pick a leaner protein tomorrow, like chicken, tuna or Greek yogurt, and add rice or fruit.')
   if (t.n && t.kcal < T.kcal * .8 && bulk) next.push('Add one easy snack tomorrow. A shake with milk, a banana and peanut butter is about 500 calories.')
   if (t.kcal > T.kcal * 1.15) next.push(bulk ? "Eat your normal target tomorrow. Don't skip meals to make up for it." : 'Go back to your normal target tomorrow. No need to starve.')
