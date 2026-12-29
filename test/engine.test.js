@@ -129,3 +129,8 @@ test('home weights are kept apart by what they are', () => {
   for (const plan of ['A', 'B', 'arms', 'circuit']) for (const i of E.session(plan, C({ place: 'home', profile: p })).items) { const l = L[i.lift], o = E.own(l, p); if (o) assert.ok(o.includes(E.suggest(l.id, C({ place: 'home', profile: p })).w), plan + ' ' + l.id) }
   const g = E.suggest('dumbbell-hammer-curl', C({ place: 'home', profile: p, workouts: [{ d: '2026-12-26', done: true, plan: 'B', items: [{ lift: 'dumbbell-hammer-curl', sets: [{ w: 30, r: 10, ok: true, left: 1 }] }] }] })); assert.equal(g.w, 25)
 })
+test('steps are read however the iPhone writes them', async () => {
+  const { readSteps: r } = await import('../server/steps/read.js')
+  for (const [t, n] of [['6543', 6543], ['6,543', 6543], ['6.543', 6543], ['6,543 count', 6543], ['6543.217', 6543], ['12\u202f345', 12345], ['13,599\n0', 13599], ['0', 0], ['987', 987]]) assert.equal(r(t).n, n, t)
+  assert.match(r('').say, /Health Samples/); assert.match(r('12\n40\n7\n90').say, /Group by/)
+})
