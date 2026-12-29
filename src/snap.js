@@ -60,20 +60,39 @@ export async function models(key, signal) {
   if (badKey(r) || r.status === 403) throw Object.assign(new Oops("Google didn't accept that key. Copy it again and paste the whole thing."), { key: true }); if (!r.ok) throw new Oops('Google is having trouble right now. Try again in a minute.')
   return (r.j.models || []).filter(m => (m.supportedGenerationMethods || []).includes('generateContent')).map(m => m.name.replace('models/', ''))
 }
-export async function guess({ key, pics, facts, last, signal }) {
-  const body = JSON.stringify({ contents: [{ role: 'user', parts: [...pics.map(p => ({ inlineData: { mimeType: 'image/jpeg', data: p.data } })), { text: prompt(facts, pics.length) }] }], generationConfig: { responseMimeType: 'application/json' } })
-  let full = 0, tried = 0
-  for (const m of order(await models(key, signal), last).slice(0, 7)) {
-    const r = await call(`models/${m}:generateContent`, key, body, signal); tried++
-    if (r.ok) { const c = r.j.candidates?.[0], text = (c?.content?.parts || []).filter(p => !p.thought).map(p => p.text || '').join(''); if (!text) { if (r.j.promptFeedback?.blockReason || c?.finishReason === 'SAFETY') throw new Oops("It wouldn't answer for that picture. Try another one."); continue } return { res: clean(text), model: m } }
-    if (badKey(r)) throw Object.assign(new Oops("Google didn't accept your key. Add it again."), { key: true }); if (r.status === 429) full++
+/** Reads the answer as it is written. A phone drops a connection that stays silent for about a minute, so the model's thinking is streamed too and thrown away here. */
+async function ask(m, key, body, signal, wait) {
+  const ctl = new AbortController(), stop = () => ctl.abort(); let timer = setTimeout(stop, wait); signal?.addEventListener('abort', stop)
+  try {
+    const r = await fetch(`${API}models/${m}:streamGenerateContent?alt=sse`, { method: 'POST', headers: { 'x-goog-api-key': key, 'content-type': 'application/json' }, body, signal: ctl.signal, referrerPolicy: 'origin' })
+    if (!r.ok) return { status: r.status, why: await r.text().catch(() => '') }
+    const read = r.body.getReader(), dec = new TextDecoder(); let buf = '', text = '', blocked = false
+    const eat = l => { if (!l.startsWith('data:')) return; let j; try { j = JSON.parse(l.slice(5)) } catch { return } const c = j.candidates?.[0]; for (const p of c?.content?.parts || []) if (!p.thought) text += p.text || ''; if (j.promptFeedback?.blockReason || c?.finishReason === 'SAFETY') blocked = true }
+    for (;;) { const { done, value } = await read.read(); clearTimeout(timer); timer = setTimeout(stop, wait); buf += done ? '\n' : dec.decode(value, { stream: true }); const ls = buf.split(/\r?\n/); buf = ls.pop(); ls.forEach(eat); if (done) break }
+    return { status: 200, text, blocked }
+  } catch (e) { if (signal?.aborted) throw e; return { status: 0, why: e.name === 'AbortError' ? 'no answer' : e.message } } finally { clearTimeout(timer); signal?.removeEventListener('abort', stop) }
+}
+export async function guess({ key, pics, facts, last, signal, wait = 40000 }) {
+  const contents = [{ role: 'user', parts: [...pics.map(p => ({ inlineData: { mimeType: 'image/jpeg', data: p.data } })), { text: prompt(facts, pics.length) }] }], json = { responseMimeType: 'application/json' }
+  const plain = JSON.stringify({ contents, generationConfig: json }), quick = JSON.stringify({ contents, generationConfig: { ...json, thinkingConfig: { thinkingLevel: 'LOW', includeThoughts: true } } })
+  let names; try { names = await models(key, signal) } catch (e) { if (e.key || e.name === 'AbortError') throw e; names = [last, 'gemini-flash-latest', 'gemini-flash-lite-latest'].filter(Boolean) }
+  const seen = []
+  for (const m of order([...new Set(names)], last).slice(0, 6)) {
+    let r = await ask(m, key, quick, signal, wait); if (r.status === 400 && /think/i.test(r.why)) r = await ask(m, key, plain, signal, wait)
+    if (r.blocked && !r.text) throw new Oops("It wouldn't answer for that picture. Try another one.")
+    if (r.text) try { return { res: clean(r.text), model: m } } catch { r.status = 'garbled' }
+    if (badKey({ status: r.status, why: r.why || '' })) throw Object.assign(new Oops("Google didn't accept your key. Add it again."), { key: true })
+    seen.push(r.status); console.warn('guess', m, r.status, (r.why || '').slice(0, 200))
   }
-  throw new Oops(tried && full === tried ? 'No free guesses left right now. Wait a minute. If it still says this, try tomorrow.' : 'Google is busy right now. Try again in a minute.')
+  const all = s => seen.length && seen.every(x => x === s), code = ` (Code ${[...new Set(seen)].join(', ') || 'none'})`
+  if (all(429)) throw new Oops('No free guesses left right now. Wait a minute. If it still says this, try tomorrow.')
+  if (all(0)) throw new Oops(globalThis.navigator?.onLine === false ? "You're offline. Your photos are still here, so try again when you have signal." : "Google didn't answer. Your photos are still here, so tap Guess it again." + code)
+  throw new Oops('Google is busy right now. Your photos are still here, so try again in a minute.' + code)
 }
 /** Shrinks a photo so it sends fast on a phone signal. */
 export async function shrink(file) {
   const url = URL.createObjectURL(file), im = new Image()
   try { im.src = url; await im.decode() } catch { throw new Oops("That picture didn't open. Try another one.") } finally { URL.revokeObjectURL(url) }
-  const k = Math.min(1, 1536 / Math.max(im.naturalWidth, im.naturalHeight)), c = document.createElement('canvas'); c.width = Math.round(im.naturalWidth * k); c.height = Math.round(im.naturalHeight * k); c.getContext('2d').drawImage(im, 0, 0, c.width, c.height)
-  const src = c.toDataURL('image/jpeg', .85); return { src, data: src.slice(src.indexOf(',') + 1) }
+  const k = Math.min(1, 1280 / Math.max(im.naturalWidth, im.naturalHeight)), c = document.createElement('canvas'); c.width = Math.round(im.naturalWidth * k); c.height = Math.round(im.naturalHeight * k); c.getContext('2d').drawImage(im, 0, 0, c.width, c.height)
+  const src = c.toDataURL('image/jpeg', .8); return { src, data: src.slice(src.indexOf(',') + 1) }
 }
