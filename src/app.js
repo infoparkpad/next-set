@@ -98,6 +98,7 @@ function vToday() {
   ${fresh && fresh.state === 'offer' ? `<div class="card"><h3>New lift this week: ${low(F.name)}</h3><p>${esc(F.why)} <span class="mute">${F.coach}</span></p><p class="mute">It would take the place of ${low(E.LIFT[fresh.was].name)} in ${E.planName(fresh.slot.split('-')[0])}.</p><div class="two"><button class="go" data-a="fresh:try">Try it</button><button data-a="fresh:skip">Skip</button></div><button class="link" data-a="show:${F.id}">See how it's done</button></div>` : ''}
   ${todo(ate, 'Eat', `<div class="card">${active() || !c.workouts.some(x => x.done && x.d === d) || ate ? '' : '<p>You trained today, so have a real meal with protein and carbs next.</p>'}<p>${ate ? 'You hit your food for today.' : need.kcal > 0 ? `<b>${n0(need.kcal)} calories</b>${need.p > 0 ? ` and <b>${n0(need.p)} g protein</b>` : ''} to go.` : `You are over on calories${need.p > 0 ? `, but still ${n0(need.p)} g short on protein` : ''}.`}</p><div class="bar"><i style="width:${Math.min(100, t.kcal / T.kcal * 100)}%"></i></div>${macro('Protein', t.p, T.p)}<button class="wide" style="margin-top:14px" data-a="tab:food">Add food</button>${need.kcal > 100 ? `<p style="margin:14px 0 0" class="mute">Quick ideas. Tap one to add it.</p>${E.ideas(p, need, new Date().getHours(), 3, ui.idea).map(ideaRow).join('')}<button class="link" data-a="moreideas">Show me others</button>` : ''}</div>`)}
   ${todo(left <= 0, 'Walk', `<button class="card stat" data-a="steps"><span class="num">${steps == null ? 'Add steps' : n0(steps)}</span><span>${left <= 0 ? 'steps. Goal reached.' : steps == null ? `Your goal is ${n0(goal)}.` : `of ${n0(goal)} steps. About ${Math.max(5, Math.round(left / 100 / 5) * 5)} more minutes of walking.`}</span></button>`)}
+  ${waterCard()}
   ${todo(wAge < 3, 'Weigh in', `<button class="card stat" data-a="weigh"><span class="num">${w ? w.w + ' lb' : 'Add weight'}</span><span>${wAge < 3 ? `${nice(w.d)}. Next one in ${3 - wAge} ${3 - wAge > 1 ? 'days' : 'day'}.` : 'Time to weigh in again. Mornings before you eat work best.'}</span></button>${change ? `<div class="card"><p>${esc(change.text)}</p><div class="two"><button class="go" data-a="cals:${change.add}">Yes, change it</button><button data-a="cals:0">Leave it</button></div></div>` : ''}`)}
   ${supps.length ? todo(supps.every(took), 'Take', `<div class="card">${supps.map(s => { const on = took(s); return `<button class="row" data-a="tick:${s.id}" aria-pressed="${on}"><span><b>${esc(s.name)}</b><small>${esc(s.dose || '')}</small></span><span${on ? ' style="color:var(--good);font-weight:600"' : ''}>${on ? '✓ Taken' : 'Mark taken'}</span></button>` }).join('')}</div>`) : ''}
   ${c.workouts.some(x => x.done) ? '' : '<div class="todo"><h2>Already lifting?</h2><p>Add screenshots of past workouts and your weights fill themselves in.</p><button data-a="import">Add past workouts</button></div>'}${strip(c)}${late ? '' : check}<button class="link" data-a="tour">How this app works</button>`
@@ -407,6 +408,37 @@ function impSave() {
   ${mine.length ? `<h3 style="margin-top:20px">Keep your own lifts in the plan?</h3><p>${mine.map(x => `${E.LIFT[x.to].name} instead of ${low(E.LIFT[x.from].name)}.`).join(' ')}</p><button class="go wide" data-a="usemine">Use my lifts</button><button class="wide" data-a="close" style="margin-top:10px">Keep the plan as it is</button>` : '<button class="go wide" data-a="close">Done</button>'}<button class="link bad" data-a="impundo">Undo, take ${ids.length === 1 ? 'it' : 'them'} back out</button>`)
 }
 
+/* ---------- water ---------- */
+const HOUR = 36e5, setPref = o => S.put('prefs', 'prefs', { ...prefs(), ...o }), oz = x => +x.toFixed(1)
+const waterGoal = () => prefs().waterGoal || (profile()?.sex === 'female' ? 72 : 104), waterEvery = () => prefs().waterEvery ?? 1
+const drank = (d = TODAY()) => S.list('water').filter(w => w.d === d).sort((a, b) => a.t - b.t), waterSum = d => drank(d).reduce((t, w) => t + w.oz, 0)
+function waterBtns() {
+  const b = prefs().bottle, one = (n, t, k = '') => `<button data-a="drink:${n}" class="${k}">${t}</button>`
+  return `<div class="drinks">${b ? one(b.oz, `${esc(b.name)}<small>${oz(b.oz)} oz, all of it</small>`, 'wide2') : '<button data-a="bottle" class="wide2">Add my water bottle<small>Then it\'s one tap</small></button>'}${b ? one(oz(b.oz / 2), `Half of it<small>${oz(b.oz / 2)} oz</small>`) : ''}${[12, 16].filter(n => !b || n !== oz(b.oz) && n !== oz(b.oz / 2)).map(n => one(n, n + ' oz')).join('')}<button data-a="drinkother">Other</button></div>`
+}
+function waterCard() {
+  const got = waterSum(), goal = waterGoal(), done = got >= goal
+  return todo(done, 'Drink', `<div class="card"><p><b class="num" style="font-size:26px">${oz(got)}</b> of ${goal} oz${done ? '. Goal reached.' : ''}</p><div class="bar" style="margin-bottom:12px"><i style="width:${Math.min(100, got / goal * 100)}%"></i></div>${waterBtns()}<button class="link" data-a="water">${prefs().bottle ? 'Change my bottle, goal or reminders' : 'Change my goal or reminders'}</button></div>`)
+}
+function askWater() {
+  localStorage.waterAsk = Date.now(); const last = drank().at(-1), h = last ? Math.round((Date.now() - last.t) / HOUR) : 0
+  open(`<h2>Did you drink more water?</h2><p>${last ? `${oz(waterSum())} of ${waterGoal()} oz so far.${h >= 1 ? ` Last one was about ${h} ${h === 1 ? 'hour' : 'hours'} ago.` : ''}` : 'Nothing logged yet today.'}</p>${waterBtns()}<button class="wide" data-a="close">Not yet</button>`)
+}
+// Only while the app is open and nothing else is going on: no open sheet, no typing, no lift on screen.
+function maybeWater() {
+  if (!profile() || ui.draft || ui.lift || sheet.open || document.hidden || typing() || !prefs().toured) return
+  const every = waterEvery(), h = new Date().getHours(); if (!localStorage.waterAsk) { localStorage.waterAsk = Date.now(); return }
+  if (!every || h < 7 || h >= 21 || waterSum() >= waterGoal()) return
+  const last = Math.max(+localStorage.waterAsk, drank().at(-1)?.t || 0); if (Date.now() - last >= every * HOUR) askWater()
+}
+function waterSheet(note = '') {
+  const b = prefs().bottle, list = drank().reverse()
+  open(`<h2>Water</h2><form data-f="water"><h3>Your bottle</h3>${field('What do you call it?', 'name', b?.name || 'My water bottle', 'maxlength="30"')}<div class="wt">${field('How much it holds', 'size', b ? oz(b.oz) : '', 'inputmode="decimal" placeholder="24"', 'Often printed on the bottom.')}<label>&nbsp;<select name="unit" aria-label="Unit"><option value="1">oz</option><option value="ml">ml</option></select></label></div>
+  <h3>Reminders</h3><p class="mute">When Next Set is open, it asks if you drank more. It can't pop up while it's closed.</p>${chips('every', [['1', 'Every hour'], ['2', '2 hours'], ['3', '3 hours'], ['0', 'Off']], String(waterEvery()))}
+  ${field('Daily goal (oz)', 'goal', waterGoal(), 'inputmode="numeric"', "A general guide is about 104 oz of drinks a day for men and 72 for women. It isn't a must. Coffee, milk and other drinks count. Drink more when it's hot or you sweat a lot.")}<p id="watermsg" class="warn" role="alert">${note}</p><button class="go wide">Save</button></form>
+  ${list.length ? `<h3 style="margin-top:24px">Today</h3>${list.map(w => `<div class="again"><span><b>${oz(w.oz)} oz</b><small>${new Date(w.t).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}</small></span><span></span><button data-a="undrink:${w.id}">Delete</button></div>`).join('')}` : ''}`)
+}
+
 /* ---------- progress photos ---------- */
 const countShots = async () => { try { const a = await P.all(); ui.nshots = a.length; ui.lastshot = a.at(-1)?.d } catch (e) { console.warn('photos', e); ui.nshots = 0 } }
 const shotWeight = d => { const w = S.list('weight').map(x => ({ ...x, gap: Math.abs(E.between(x.d, d)) })).sort((a, b) => a.gap - b.gap)[0]; return w && w.gap <= 7 ? w.w : null }
@@ -455,6 +487,7 @@ function goalSheet() {
 function settings() {
   const u = S.status.user, T = E.targets(profile())
   open(`<h2>Settings</h2><h3>Your targets</h3><p>${n0(T.kcal)} calories, ${T.p} g protein, ${T.c} g carbs, ${T.f} g fat.</p><button class="wide" data-a="goals" style="margin-bottom:10px">See why, or change them</button><button class="wide" data-a="gear" style="margin-bottom:10px">What I have at home</button><button class="wide" data-a="requiz">Change my answers</button>
+  <h2 style="margin-top:28px">Water</h2><button class="wide" data-a="water">Bottle, goal and reminders</button>
   <h2 style="margin-top:28px">Food search</h2><button class="wide" data-a="costco" aria-pressed="${prefs().costco !== false}">Costco foods first: ${prefs().costco !== false ? 'on' : 'off'}</button>
   <h2 style="margin-top:28px">Food photos</h2>${aiKey() ? '<p>On. Your key is saved on this phone only.</p><button class="wide" data-a="keyoff">Remove the key</button>' : '<p>Take a picture and get a calorie guess. Free.</p><button class="wide" data-a="keyset">Set it up</button>'}
   <h2 style="margin-top:28px">Backup</h2>${u ? `<p>Signed in as ${esc(u.email)}. ${S.status.state === 'error' ? S.status.error : S.waiting() ? `${S.waiting()} changes waiting to be sent.` : 'Everything is backed up.'}</p><button class="wide" data-a="signout">Sign out</button>` : `<p>Everything is only on this phone right now. Make an account so you can't lose it.</p><button class="go wide" data-a="account">Turn on backup</button>`}
@@ -545,6 +578,10 @@ const A = {
   copy: k => { const y = E.addDays(ui.foodDay, -1), ids = S.list('food').filter(f => f.d === y && f.meal === +k).map(({ id, ...f }, i) => { const n = S.uid(); S.put('food', n, { ...f, d: ui.foodDay, t: Date.now() + i }); return n }); render(); toast('Copied', () => ids.forEach(S.del)) },
   savemeal: k => open(`<h2>Save as one meal</h2><form data-f="meal"><input type="hidden" name="k" value="${k}">${field('Name', 'name', 'My ' + MEALS[k].toLowerCase(), 'required maxlength="60"')}<button class="go wide">Save</button></form>`),
   newsupp: () => suppForm(), supp: suppSheet, editsupp: id => suppForm(S.get(id)), delsupp: id => { S.del(id); sheet.close(); render(); toast('Deleted', () => S.undel(id)) }, delnote: (n, id) => { S.del(n); suppSheet(id) },
+  water: () => waterSheet(), bottle: () => { waterSheet(); $('[name=size]').focus() },
+  drink: n => { const id = S.uid(); S.put('water', id, { d: TODAY(), oz: +n, t: Date.now() }); localStorage.waterAsk = Date.now(); if (sheet.open) sheet.close(); render(); toast(`Added ${oz(+n)} oz. ${oz(waterSum())} of ${waterGoal()} today.`, () => S.del(id)) },
+  drinkother: () => { open(`<h2>How much?</h2><form data-f="drink">${field('Ounces', 'oz', '', 'inputmode="decimal" required')}<button class="go wide">Add</button></form>`); $('[name=oz]').focus() },
+  undrink: id => { S.del(id); waterSheet(); toast('Deleted', () => { S.undel(id); if (sheet.open) waterSheet() }) },
   gear: gearSheet, shots: () => shotSheet(), newshot: () => newShot(), compare: () => compareSheet(), bigshot: id => bigShot(id),
   saveshot: async () => { const s = ui.shot, d = $('#shotday').value || TODAY(); if (!s?.src) return; try { await P.put({ id: S.uid(), d: d > TODAY() ? TODAY() : d, src: s.src, t: Date.now() }) } catch (e) { console.warn(e); return $('#shotmsg').textContent = "Your phone didn't save that. It may be out of space." } ui.shot = null; await countShots(); render(); shotSheet(); toast('Saved on this phone') },
   delshot: async id => { const p = (await P.all()).find(x => x.id === id); await P.del(id); await countShots(); render(); shotSheet(); toast('Deleted', async () => { await P.put(p); await countShots(); render(); if (sheet.open) shotSheet() }) },
@@ -573,6 +610,12 @@ document.addEventListener('submit', async e => {
   e.preventDefault(); const f = e.target, v = n => f.elements[n]?.value.trim(), k = f.dataset.f
   if (k === 'quiz') { const err = readQuiz(f); if (err) return toast(err); if (++ui.q < Q.length) return render(false); const d = ui.draft, had = profile(), wt = !had || had.weight !== d.weight; ui.draft = null; ui.q = 0; ui.tab = 'today'; S.put('profile', 'profile', d); if (wt) S.put('weight', 'weight-' + TODAY(), { d: TODAY(), w: d.weight }); return render(false) }
   if (k === 'steps') { const n = num(v('n')); if (n == null || n > 200000) return toast('Check that number.'); S.put('steps', 'steps-' + TODAY(), { d: TODAY(), n: Math.round(n) }) }
+  if (k === 'drink') { const n = num(v('oz')); if (!(n > 0 && n <= 200)) return toast('Check that number.'); return A.drink(n) }
+  if (k === 'water') {
+    const n = num(v('size')), size = n && v('unit') === 'ml' ? n / 29.574 : n, goal = Math.round(num(v('goal')) || 0), no = m => { $('#watermsg').textContent = m }
+    if (n && !(size >= 4 && size <= 200)) return no('Check the bottle size.'); if (!(goal >= 20 && goal <= 300)) return no('The goal should be between 20 and 300 oz.')
+    setPref({ bottle: n ? { name: v('name').trim() || 'My water bottle', oz: oz(size) } : null, waterGoal: goal, waterEvery: +picked(f, 'every') }); sheet.close(); render(); return toast('Saved')
+  }
   if (k === 'gear') { const d = { ...profile(), home: picked(f, 'home'), barType: picked(f, 'barType') }, err = readGear(f, d); if (err) return $('#gearmsg').textContent = err; S.put('profile', 'profile', d); sheet.close(); render(); return toast('Saved. Home workouts use these now.') }
   if (k === 'weigh') { const w = num(v('w')); if (!(w >= 70 && w <= 600)) return toast('Check that number.'); S.put('weight', 'weight-' + TODAY(), { d: TODAY(), w }); setProfile({ weight: w }) }
   if (k === 'type') { const kcal = num(v('kcal')); if (kcal == null) return toast('Enter the calories.'); eat({ name: v('name'), per: '1 serving', kcal, p: num(v('p')) || 0, c: num(v('c')) || 0, f: num(v('f')) || 0, code: v('code') || null }) }
@@ -596,3 +639,4 @@ const typing = () => /INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagNam
 const counted = countShots()
 await S.open(() => { if (!typing() && !(ui.draft && Object.keys(ui.draft).length)) { if (profile() && ui.draft) ui.draft = null; render() } })
 await counted; render(); if ('serviceWorker' in navigator) { const had = navigator.serviceWorker.controller; navigator.serviceWorker.register('sw.js'); navigator.serviceWorker.addEventListener('controllerchange', () => { if (had && !typing() && !sheet.open && !ui.lift && !ui.draft) location.reload() }) }
+setInterval(maybeWater, 30000); setTimeout(maybeWater, 1500); document.addEventListener('visibilitychange', () => { if (!document.hidden) setTimeout(maybeWater, 800) })
