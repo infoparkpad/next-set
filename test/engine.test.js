@@ -220,3 +220,5 @@ test('rests fit the time, and big lifts keep the most', () => {
   const own = { h: 240, b: 200, s: 120, m: 150 }; assert.deepEqual(at(60, { rest: own }).rest, own); assert.ok(E.minutes(at(75, { rest: own })) > E.minutes({ ...at(75, { rest: own }), rest: E.REST }))
   const w = { ...a, items: a.items.map(i => ({ ...i, sets: i.sets.map(() => ({})) })) }, full = E.timeParts(w).all; w.items[0].sets[0].ok = 1; assert.equal(E.restFor(w, 0), a.rest.b); w.items[0].sets.forEach(s => s.ok = 1); assert.equal(E.restFor(w, 0), a.rest.m); assert.ok(E.timeParts(w).all < full)
 })
+
+test('no warm ups means less time', () => { const c = { place: 'gym', profile: { ...P, minutes: 60 }, prefs: { rest: E.REST } }, a = E.session('A', C(c)), b = E.session('A', C({ ...c, prefs: { ...c.prefs, nowarm: true } })); assert.ok(b.nowarm && E.timeParts(b).warm === 0 && E.timeParts(a).warm > 0) })

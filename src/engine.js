@@ -380,7 +380,7 @@ function mine(plan, ctx) {
 }
 /** A workout for today. `ctx.usual` turns the weekly adjusting off. */
 export function session(plan, ctx) {
-  const s = plain(plan, ctx.prefs?.rest ? { ...ctx, rest: ctx.prefs.rest } : ctx)
+  const s = plain(plan, ctx.prefs?.rest ? { ...ctx, rest: ctx.prefs.rest } : ctx); if (ctx.prefs?.nowarm) s.nowarm = true
   return s.circuit ? s : { ...s, rest: ctx.prefs?.rest || fitRest(s, ctx.time || ctx.profile.minutes || 60) }
 }
 function plain(plan, ctx) {
@@ -436,7 +436,7 @@ export function timeParts(s, rest = s.rest) {
   for (const x of s.items) {
     const n = x.sets.filter(y => !y.ok).length, began = n < x.sets.length; if (!n) continue
     t.lift += n * 45; t.rest += (began ? n : n - 1) * r[restKind(x.lift)]
-    if (!began) { t.move += r.m; if (x.main && LIFT[x.lift].unit !== 'bw') t.warm += 90 }
+    if (!began) { t.move += r.m; if (x.main && !x.nowarm && !s.nowarm && LIFT[x.lift].unit !== 'bw') t.warm += 90 }
   }
   return { ...t, all: t.lift + t.rest + t.move + t.warm }
 }

@@ -76,3 +76,4 @@ button.done{background:var(--good);color:var(--bg);border-color:transparent}
 .step{display:flex;align-items:center;gap:8px}.step button{width:46px;padding:0;font-size:22px}.step .num{min-width:48px;text-align:center;font-size:22px}.rest{flex-wrap:wrap}.rest .num{flex:1}.rest .next{order:1;flex:1 0 100%}.rest button{padding:9px 11px}
 @media (prefers-reduced-motion:reduce){.strip i::after{transition:none}}
 .lifted{display:flex;flex-direction:column}
+.rest.up{background:var(--lime);color:#14161a}
