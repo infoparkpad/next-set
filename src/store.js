@@ -10,6 +10,7 @@ export const status = { user: null, state: 'off', error: '' }
 const req = r => new Promise((ok, no) => { r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error) })
 const box = m => idb.transaction('rows', m).objectStore('rows')
 export const list = kind => [...rows.values()].filter(r => r.kind === kind && !r.deleted).map(r => ({ ...r.data, id: r.id }))
+export const stepDays = () => [...rows.values()].filter(r => r.kind === 'steps' && !r.deleted).map(r => ({ ...r.data, at: r.updated_at }))
 export const get = id => { const r = rows.get(id); return r && !r.deleted ? { ...r.data, id } : null }
 function write(r) { rows.set(r.id, r); return req(box('readwrite').put(r)).catch(() => { status.error = 'This phone is out of space, so the last change may not be saved.'; tell() }) }
 export function put(kind, id, data) { const { id: _, ...d } = data; const old = rows.get(id); const done = write({ id, kind, data: d, deleted: false, updated_at: stamp(old), dirty: 1 }); soon(); return done }

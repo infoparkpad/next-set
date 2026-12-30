@@ -191,3 +191,16 @@ test('average steps replace the guess about the job', () => {
   assert.equal(at(null), 2950); assert.equal(at(4000), E.targets({ ...p, job: 'desk' }).kcal); assert.equal(at(8000), E.targets({ ...p, job: 'desk', steps: 8000 }).kcal)
   assert.ok(at(3000) < at(8000) && at(8000) < at(15000)); assert.ok(at(10000) - at(4000) >= 100 && at(10000) - at(4000) <= 250, at(10000) + ''); assert.equal(at(30000), at(50000))
 })
+test('step average only uses days with an evening reading', () => {
+  const at = (d, h) => new Date(`${d}T${h}:00`).toISOString(), days = (n, h, steps) => Array.from({ length: n }, (_, i) => { const d = E.addDays(today, -i - 1); return { d, n: steps, at: at(d, h) } })
+  assert.deepEqual(E.stepAvg(days(13, '21', 6000), today), { days: 13, n: null }); assert.equal(E.stepAvg(days(14, '21', 6100), today).n, 6000); assert.equal(E.stepAvg(days(20, '12', 6000), today).days, 0)
+  assert.equal(E.stepAvg([...days(14, '23', 9000), { d: today, n: 10, at: at(today, '21') }], today).n, 9000)
+})
+test('numbers people set themselves stay put', () => {
+  const p = { ...P, kcalGoal: 2450, fatGoal: 60, proGoal: 140 }; for (const x of [{}, { steps: 12000 }, { weight: 200 }]) { const T = E.targets({ ...p, ...x }); assert.deepEqual([T.kcal, T.p, T.f], [2450, 140, 60]) }
+  assert.notEqual(E.targets(p).auto, 2450); assert.ok(E.targets({ ...P, weight: 130 }).p < E.targets(P).p)
+})
+test('yesterday is talked about as yesterday', () => {
+  const y = E.addDays(today, -1), foods = d => [{ d, kcal: 1500, p: 60, c: 100, f: 60 }], c = E.checkin(y, C({ foods: foods(y), profile: { ...P, goal: 'both' } })), all = [c.head, ...c.good, ...c.bad].join(' ')
+  assert.doesNotMatch(all, /today|You are|Protein is|to grow/); assert.match(all, /You were 1,\d+ calories short of your goal/); assert.match(E.checkin(today, C({ foods: foods(today) })).bad.join(' '), /You are .* to grow/)
+})

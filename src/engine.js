@@ -466,6 +466,11 @@ export function freshLift(ctx) {
 }
 
 /* ---------- food ---------- */
+/** Average steps from the iPhone. A day counts only if its last reading came after 8 at night, since an earlier one is a half day. */
+export function stepAvg(days, today) {
+  const full = days.filter(s => s.n > 0 && s.d < today && between(s.d, today) <= 90 && new Date(s.at) >= new Date(s.d + 'T20:00')).sort((a, b) => a.d < b.d ? 1 : -1).slice(0, 28)
+  return { days: full.length, n: full.length >= 14 ? Math.max(500, Math.round(mean(full.map(s => s.n)) / 500) * 500) : null }
+}
 export function targets(p) {
   if (!p?.weight || !p.height || !p.age) return { kcal: 2600, p: 160, f: 80, c: 310 }
   const kg = p.weight / 2.2046, cm = p.height * 2.54, bmr = 10 * kg + 6.25 * cm - 5 * p.age + (p.sex === 'female' ? -161 : 5)
@@ -474,10 +479,10 @@ export function targets(p) {
   const train = .02 * ((p.gymDays || 0) + (p.homeDays || 0)), walk = p.steps ? (Math.min(Math.max(p.steps, 1000), 30000) - 4000) * .414 * cm / 1e5 * .5 * kg : 0
   const spend = bmr * ((p.steps ? 1.35 : { desk: 1.35, mixed: 1.5, feet: 1.65 }[p.job || 'mixed']) + train) + walk
   // Surplus of 5 to 20%, smaller with more training behind you (Helms 2023, Iraki 2019).
-  const extra = { bulk: spend * ({ new: .15, some: .1 }[p.level] || .07), cut: -400, both: 0 }[p.goal || 'bulk'], kcal = Math.round((spend + extra + (p.kcalAdj || 0)) / 50) * 50
+  const extra = { bulk: spend * ({ new: .15, some: .1 }[p.level] || .07), cut: -400, both: 0 }[p.goal || 'bulk'], kcal = p.kcalGoal || Math.round((spend + extra + (p.kcalAdj || 0)) / 50) * 50
   // 1.6 to 2.2 g per kg (Morton 2018). The goal is the top, `low` is the bottom. Capped by height, since extra body fat doesn't need it.
-  const lean = Math.min(p.weight, p.height * 2.9), sug = Math.round(lean / 5) * 5, low = Math.round(lean / 2.2046 * 1.6 / 5) * 5, pro = p.proGoal || sug, f = Math.round(kcal * .28 / 9 / 5) * 5
-  return { kcal, p: pro, f, c: Math.max(0, Math.round((kcal - pro * 4 - f * 9) / 4 / 5) * 5), sug, low, burn: Math.round(spend / 50) * 50, auto: Math.round((spend + extra) / 50) * 50 }
+  const lean = Math.min(p.weight, p.height * 2.9), sug = Math.round(lean / 5) * 5, low = Math.round(lean / 2.2046 * 1.6 / 5) * 5, pro = p.proGoal || sug, sugF = Math.round(kcal * .28 / 9 / 5) * 5, f = p.fatGoal || sugF
+  return { kcal, p: pro, f, c: Math.max(0, Math.round((kcal - pro * 4 - f * 9) / 4 / 5) * 5), sug, low, sugF, burn: Math.round(spend / 50) * 50, auto: Math.round((spend + extra) / 50) * 50 }
 }
 export const sumFood = foods => foods.reduce((t, x) => ({ kcal: t.kcal + x.kcal, p: t.p + x.p, c: t.c + x.c, f: t.f + x.f, n: t.n + 1 }), { kcal: 0, p: 0, c: 0, f: 0, n: 0 })
 /** Reads lines like "Chicken bowl: 650 kcal, 45p 60c 22f". */
@@ -539,27 +544,27 @@ export function checkin(d, ctx) {
   const steps = ctx.steps.find(s => s.d === d)?.n, w = ctx.workouts.filter(x => x.done && x.d === d), week = Array.from({ length: 7 }, (_, i) => addDays(d, -i)), fed = week.map(on).filter(x => x.kcal > 800)
   const trained = ctx.workouts.filter(x => x.done && x.d >= addDays(d, -6) && x.d <= d).length, want = (ctx.profile.gymDays || 2) + (ctx.profile.homeDays || 0), good = [], bad = [], next = []
   if (!t.n && steps == null && !w.length) return { empty: true, head: 'Nothing logged yet', good, bad, next: [] }
-  const k = Math.round
+  const k = Math.round, n = x => k(x).toLocaleString(), past = d < ctx.today, is = past ? 'was' : 'is', are = past ? 'were' : 'are', aim = ctx.profile.goal || 'bulk'
   if (w.length) good.push(`You trained: ${w.map(doneName).join(' and ')}.`)
   if (steps != null) steps >= goal ? good.push(`${steps.toLocaleString()} steps, past your goal.`) : steps < goal * .6 ? bad.push(`Low activity: ${steps.toLocaleString()} steps.`) : 0
   if (t.n) {
-    if (t.p >= T.p * .9) good.push(`Protein is on target at ${k(t.p)} g.`); else if (T.low && t.p >= T.low) good.push(`Protein was ${k(t.p)} g. That's under your goal but still inside the range studies support.`); else bad.push(`Protein is ${k(T.p - t.p)} g short.`)
+    if (t.p >= T.p * .9) good.push(`Protein ${is} on target at ${k(t.p)} g.`); else if (T.low && t.p >= T.low) good.push(`Protein was ${k(t.p)} g. That's under your goal but still inside the range studies support.`); else bad.push(`Protein ${is} ${k(T.p - t.p)} g short.`)
     if (t.kcal > 800 && t.f * 9 / t.kcal > .4) bad.push(`Fat was high: ${k(t.f * 9 / t.kcal * 100)}% of your calories.`)
-    if (t.kcal > T.kcal * 1.15) bad.push(`You ate ${k(t.kcal - T.kcal)} calories over your target.`)
-    else if (t.kcal < T.kcal * .8) bad.push(bulk ? `You are ${k(T.kcal - t.kcal)} calories short, and you need them to grow.` : `You are ${k(T.kcal - t.kcal)} calories under. That is a bigger cut than planned.`)
-    else good.push('Calories are close to target.')
+    if (t.kcal > T.kcal * 1.15) bad.push(`You ate ${n(t.kcal - T.kcal)} calories over your target.`)
+    else if (t.kcal < T.kcal * .8) bad.push(`You ${are} ${n(T.kcal - t.kcal)} calories ${{ bulk: 'short, and you need them to grow.', cut: 'under. That is a bigger cut than planned.', both: 'short of your goal.' }[aim]}`)
+    else good.push(`Calories ${are} close to target.`)
   }
   const lowSteps = steps != null && steps < goal * .6, fatty = t.kcal > 800 && t.f * 9 / t.kcal > .4
-  if (lowSteps) next.push('Take a 20-minute walk tomorrow. That is roughly 2,000 steps.')
+  if (lowSteps) next.push('Take a 20 minute walk tomorrow. That is roughly 2,000 steps.')
   if (t.n && t.p < (T.low || T.p * .9) && t.p < T.p * .9) next.push(`Get ${k(T.p / 4 / 5) * 5} g of protein at breakfast so you aren't chasing it at night.`)
   if (fatty) next.push('Pick a leaner protein tomorrow, like chicken, tuna or Greek yogurt, and add rice or fruit.')
   if (t.n && t.kcal < T.kcal * .8 && bulk) next.push('Add one easy snack tomorrow. A shake with milk, a banana and peanut butter is about 500 calories.')
   if (t.kcal > T.kcal * 1.15) next.push(bulk ? "Eat your normal target tomorrow. Don't skip meals to make up for it." : 'Go back to your normal target tomorrow. No need to starve.')
-  if (!w.length && trained < want) next.push(trained ? `You have trained ${trained} of ${want} times this week. A short home session counts.` : 'No training in the last 7 days. A 20-minute home session gets you going again.')
-  if (w.length && next.length < 2) next.push('Rest the muscles you trained today, and sleep 7 hours or more.')
+  if (!w.length && trained < want) next.push(trained ? `You have trained ${trained} of ${want} times this week. A short home session counts.` : 'No finished workout in the last 7 days. Your next one is ready on the Train tab.')
+  if (w.length && next.length < 2) next.push(`Rest the muscles you trained ${past ? 'yesterday' : 'today'}, and sleep 7 hours or more.`)
   const avg = fed.length >= 3 ? { kcal: k(mean(fed.map(x => x.kcal))), p: k(mean(fed.map(x => x.p))), n: fed.length } : null
   const weekOk = avg && avg.p >= T.p * .85 && Math.abs(avg.kcal - T.kcal) < T.kcal * .12
-  const head = !bad.length ? 'Good day' : bad.length === 1 ? 'Mostly on track' : weekOk ? 'Off day, good week' : lowSteps && fatty ? 'Low activity and high fat' : 'Off track today'
+  const head = !bad.length ? 'Good day' : bad.length === 1 ? 'Mostly on track' : weekOk ? 'Off day, good week' : lowSteps && fatty ? 'Low activity and high fat' : 'Off track'
   return { head, good, bad, next: next.slice(0, 3), avg, T, need: { kcal: T.kcal - t.kcal, p: T.p - t.p, f: T.f - t.f }, weekOk }
 }
 
