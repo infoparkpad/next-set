@@ -98,6 +98,8 @@ export class ExercisePlayer {
     }
     this.controls = new OrbitControls(this.camera, canvas)
     this.controls.enablePan = false
+    this.controls.minPolarAngle = Math.PI * 0.2 // never from right above, or from under the floor
+    this.controls.maxPolarAngle = Math.PI * 0.54
     this.controls.autoRotateSpeed = 1
     this.controls.addEventListener('start', () => {
       this.move = null

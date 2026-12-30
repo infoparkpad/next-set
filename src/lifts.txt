@@ -12,7 +12,7 @@ incline-machine-chest-press|Incline machine press|incline|gym|stack|0.85|8-12||U
 decline-push-up|Feet-up push-up|incline|bw|bw|0|8-20|Milo Wolf|Feet up and hands on books or handles gives a deep stretch.
 cable-pec-fly|Cable fly|fly|gym|cable|0.18|10-15|Jeff Nippard|Cable flyes sit just under his top tier for chest.
 machine-pec-fly|Pec deck|fly|gym|stack|0.75|10-15||Steady tension across the whole rep.
-cable-low-to-high-fly|Low-to-high cable fly|fly|gym|cable|0.14|12-20||Leans toward the upper chest.
+cable-low-to-high-fly|Low-to-high cable fly|fly|gym|cable|0.14|10-15||Leans toward the upper chest.
 dumbbell-chest-fly|Dumbbell fly|fly|db,bench|db|0.17|10-15||All of the work is in the stretch.
 lat-pulldown|Lat pulldown|pulldown|gym|stack|0.8|8-12|Jeff Nippard|He puts pulldowns in his top tier for back.
 neutral-grip-lat-pulldown|Close-grip pulldown|pulldown|gym|stack|0.82|8-12|Jeff Nippard|A neutral grip is easy on the shoulders and still top tier.
@@ -58,29 +58,29 @@ nordic-hamstring-curl|Nordic curl|hams|bw|bw|0|3-8||Very hard. Lower slowly and 
 barbell-hip-thrust|Hip thrust|glutes|gym|bar|1.5|8-12||Heavy glute work that spares the back.
 machine-hip-thrust|Machine hip thrust|glutes|gym|plate|1.5|8-12||Same lift without the setup.
 kettlebell-hip-thrust|Kettlebell hip thrust|glutes|kb|kb|0.6|12-20||Shoulders on the couch, bell on your hips.
-machine-hip-abduction|Hip abduction|glutes|gym|stack|0.8|12-20||Side glutes. Lean forward a little.
+machine-hip-abduction|Hip abduction|glutes|gym|stack|0.8|10-15||Side glutes. Lean forward a little.
 single-leg-glute-bridge|One-leg glute bridge|glutes|bw|bw|0|10-20||No equipment needed.
 machine-plate-loaded-front-military-press|Machine shoulder press|ohp|gym|plate|0.65|8-12||Steady path for the front and side delts.
 dumbbell-seated-overhead-press|Seated dumbbell press|ohp|db|db|0.28|8-12||A bigger range than a bar.
 barbell-overhead-press|Overhead press|ohp|gym|bar|0.63|5-8||The classic test of shoulder strength.
 two-arm-kettlebell-military-press|Kettlebell press|ohp|kb|kb|0.26|6-12||Squeeze your glutes so your back stays flat.
 pike-push-up|Pike push-up|ohp|bw|bw|0|6-15||Shoulder press with no equipment.
-cable-low-single-arm-lateral-raise|Cable lateral raise|sidedelt|gym|cable|0.09|12-20|Jeff Nippard|His number one for side delts. The cable pulls hardest where they are stretched.
-machine-lateral-raise|Machine lateral raise|sidedelt|gym|stack|0.35|12-20||Easy to push close to failure.
-dumbbell-lateral-raise|Dumbbell lateral raise|sidedelt|db|db|0.12|12-20|Mike Israetel|Strict reps with a slow way down.
-leaning-cable-lateral-raise|Leaning cable raise|sidedelt|gym|cable|0.09|12-20||Leaning away adds stretch at the bottom.
+cable-low-single-arm-lateral-raise|Cable lateral raise|sidedelt|gym|cable|0.09|8-12|Jeff Nippard|His number one for side delts. The cable pulls hardest where they are stretched.
+machine-lateral-raise|Machine lateral raise|sidedelt|gym|stack|0.35|8-12||Easy to push close to failure.
+dumbbell-lateral-raise|Dumbbell lateral raise|sidedelt|db|db|0.12|8-12|Mike Israetel|Strict reps with a slow way down.
+leaning-cable-lateral-raise|Leaning cable raise|sidedelt|gym|cable|0.09|8-12||Leaning away adds stretch at the bottom.
 band-lateral-raise|Band lateral raise|sidedelt|band|bw|0|15-25||Light, quick and easy to do at home.
-reverse-pec-deck|Reverse pec deck|reardelt|gym|stack|0.4|12-20|Jeff Nippard|Sitting sideways on this is in his top tier for rear delts.
-cable-crossover-rear-delt-fly|Reverse cable crossover|reardelt|gym|cable|0.08|12-20|Jeff Nippard|Crossing your arms gives a deep stretch with high tension.
-cable-rope-face-pulls|Face pull|reardelt|gym|cable|0.35|12-20||Rear delts and upper back.
-dumbbell-rear-delt-fly|Dumbbell rear delt fly|reardelt|db|db|0.1|12-20||Good at home. Use light weight and no swinging.
-bayesian-curl|Bayesian curl|biceps|gym|cable|0.17|8-15|Menno Henselmans|His favorite biceps lift. The cable pulls your arm behind you for a long stretch.
+reverse-pec-deck|Reverse pec deck|reardelt|gym|stack|0.4|10-15|Jeff Nippard|Sitting sideways on this is in his top tier for rear delts.
+cable-crossover-rear-delt-fly|Reverse cable crossover|reardelt|gym|cable|0.08|10-15|Jeff Nippard|Crossing your arms gives a deep stretch with high tension.
+cable-rope-face-pulls|Face pull|reardelt|gym|cable|0.35|10-15||Rear delts and upper back.
+dumbbell-rear-delt-fly|Dumbbell rear delt fly|reardelt|db|db|0.1|10-15||Good at home. Use light weight and no swinging.
+bayesian-curl|Bayesian curl|biceps|gym|cable|0.17|8-12|Menno Henselmans|His favorite biceps lift. The cable pulls your arm behind you for a long stretch.
 dumbbell-incline-curl|Incline curl|biceps|db,bench|db|0.16|8-12|Mike Israetel|Lying back keeps the biceps long. Henselmans rates it too.
 ez-bar-preacher-curl|Preacher curl|biceps|gym|ezbar|0.36|8-12|Menno Henselmans|One of his three best curls. Fight the bottom half.
 machine-preacher-curl|Machine preacher curl|biceps|gym|stack|0.36|8-12||Same idea with a smoother feel.
-dumbbell-curl|Dumbbell curl|biceps|db|db|0.2|8-15||Simple and effective at home.
+dumbbell-curl|Dumbbell curl|biceps|db|db|0.2|8-12||Simple and effective at home.
 kettlebell-curl|Kettlebell curl|biceps|kb|kb|0.2|8-15||Hold the handle and let the bell hang.
-dumbbell-hammer-curl|Hammer curl|biceps|db|db|0.22|8-15||Adds forearm and the muscle under the biceps.
+dumbbell-hammer-curl|Hammer curl|biceps|db|db|0.22|8-12||Adds forearm and the muscle under the biceps.
 band-curl|Band curl|biceps|band|bw|0|12-25||Easy to do at home. Stand wider to make it harder.
 towel-isometric-curls|Towel curl hold|biceps|bw|bw|0|20-40||Stand on a towel and pull as hard as you can. Count seconds as reps.
 cable-rope-overhead-tricep-extension|Overhead rope extension|triceps|gym|cable|0.35|10-15|Jeff Nippard|His top triceps pick. Overhead grew more than pushdowns in one small study.

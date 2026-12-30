@@ -78,6 +78,13 @@ export function suggest(id, ctx) {
   const g = fullSuggest(id, ctx), l = LIFT[id]; if (ctx.feel !== 'low' || !WEIGHTED.has(l.unit) || !g.w) return g
   return { ...g, w: fit(l, g.w * .9, ctx.place === 'home' ? own(l, ctx.profile) : null), r: Math.max(l.lo, Math.min(l.hi, g.r)), up: false, why: 'Lighter today because you feel run down. Next time picks up where you left off.' }
 }
+/** About how many reps to aim for at another weight, stopping a rep or two early. `now` holds the sets already done today. Null when there is nothing to go on. */
+export function repsAt(id, w, ctx, now = []) {
+  const l = LIFT[id]; if (!WEIGHTED.has(l.unit) || !(w > 0)) return null
+  const did = now.filter(s => s.ok && s.w > 0), h = history(ctx.workouts.filter(x => !x.light), id).slice(-3), max = did.length ? best(did) : h.length ? Math.max(...h.map(x => best(x.sets))) : predict(id, ctx)?.max; if (!max) return null
+  const r = Math.floor(30 * (max / w - 1) - 1.5 + 1e-6); const known = did.length || h.length // a weight guessed from other lifts is too rough to promise fewer reps than the range
+  return { r: Math.max(known ? 1 : l.lo, Math.min(l.hi, r)), heavy: r < l.lo - 2, light: r > l.hi + 3 }
+}
 /** No better in four sessions and three weeks, still at the same weight. */
 export function stuck(h) {
   if (h.length < 4) return false
@@ -105,7 +112,7 @@ function fullSuggest(id, ctx) {
     if (lift.unit === 'assist') return { w: 60, r: lo, why: 'First time. This number is the help you get, so lower is harder.', first: true }
     const g = predict(id, ctx); if (!g) return { w: fit(lift, 0, home), r: lo, why: 'First time. Start light and add weight until it feels like work.', first: true }
     const w = fit(lift, g.max / (1 + (lo + 3) / 30) * .9, home)
-    return { w, r: Math.max(lo, Math.min(hi, Math.floor(30 * (g.max / Math.max(w, 1) - 1) - 3))), why: `Starting guess from ${g.from}, set a little light. Change it if it feels wrong.`, first: true }
+    return { w, r: Math.max(lo, Math.min(Math.round((lo + hi) / 2), Math.floor(30 * (g.max / Math.max(w, 1) - 1) - 3))), why: `Starting guess from ${g.from}, set a little light. Change it if it feels wrong.`, first: true }
   }
   const did = lift.unit === 'bw' ? last.sets : work(last.sets), w = did[0].w, reps = did.map(s => s.r), low = Math.min(...reps), gap = between(last.d, ctx.today), left = did.at(-1).left
   if (lift.unit === 'bw') return { w: 0, r: low >= hi ? low + 1 : low + 1, why: low >= hi ? 'You passed the top of the range. Slow the way down or move to a harder version.' : `You got ${reps.join(', ')} last time. Beat your lowest set by one.` }
