@@ -72,3 +72,4 @@ button.done{background:var(--good);color:var(--bg);border-color:transparent}
 #sheet #toast{bottom:calc(env(safe-area-inset-bottom) + 12px)}
 .under{display:flex;justify-content:space-between;margin:-4px 0 2px}.under .link{min-height:44px;padding:0 2px;margin:0}.under .link:only-child{margin-left:0}
 .choose{margin:12px 0 4px}.choose p{margin:0 0 8px}.choose>div{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:8px}.choose button{padding:8px 4px;min-height:56px;line-height:1.25}.choose small{display:block;font-weight:400}.choose .main{border:2px solid var(--act)}
+.chips.tall button{flex:1 0 100%;text-align:left;padding:12px 14px}.chips.tall small{display:block;margin-top:2px;font-weight:400;color:var(--mute)}.chips.tall [aria-pressed=true] small{color:inherit}
