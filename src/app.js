@@ -620,7 +620,16 @@ function settings() {
   <h2 style="margin-top:28px">Steps from your iPhone</h2>${u ? stepsOn() || '<p>Your iPhone can send your steps here on its own. You set it up once.</p><button class="wide" data-a="stepsetup">Set it up</button>' : '<p>Your iPhone can send your steps here on its own. You need a free backup account first.</p><button class="wide" data-a="stepsetup">Set it up</button>'}
   <h2 style="margin-top:28px">Help</h2><button class="wide" data-a="tour">How this app works</button><h2 style="margin-top:28px">Your data</h2><button class="wide" data-a="export">Download a copy</button><p style="margin-top:20px"><small>General fitness information, not medical advice. 3D exercises by talktofit-3d-exercises and gym3d. <a href="licenses.txt" style="color:var(--act)">Licenses</a>. Food data from Open Food Facts.</small></p>`)
 }
-const account = (msg = '') => open(`<h2>Back up your data</h2><p>${msg || 'Your workouts, food and weight get saved to your account, so a lost phone is no problem.'}</p><form data-f="account">${field('Email', 'email', localStorage.confirm || '', 'type="email" required autocomplete="email"')}${field('Password', 'pass', '', 'type="password" required minlength="10" autocomplete="current-password"', 'At least 10 characters')}<p id="amsg" class="warn" role="alert"></p>${localStorage.confirm ? '<button class="go wide" value="in">Sign in</button><button class="wide" value="up" style="margin-top:10px">Make account</button>' : '<button class="go wide" value="up">Make account</button><button class="wide" value="in" style="margin-top:10px">I already have one. Sign in</button>'}</form>`)
+const account = (msg = '') => open(`<h2>Back up your data</h2><p>${msg || 'Your workouts, food and weight get saved to your account, so a lost phone is no problem.'}</p><form data-f="account">${field('Email', 'email', localStorage.confirm || '', 'type="email" required autocomplete="email"')}${field('Password', 'pass', '', 'type="password" required minlength="10" autocomplete="current-password"', 'At least 10 characters')}<p id="amsg" class="warn" role="alert"></p>${localStorage.confirm ? '<button class="go wide" value="in">Sign in</button><button class="wide" value="up" style="margin-top:10px">Make account</button>' : '<button class="go wide" value="up">Make account</button><button class="wide" value="in" style="margin-top:10px">I already have one. Sign in</button>'}</form><button class="link" data-a="forgot">Forgot password?</button>`)
+const forgot = (email = '') => open(`<h2>Forgot your password?</h2><p>We'll email you a link to pick a new one.</p><form data-f="forgot">${field('Email', 'email', email, 'type="email" required autocomplete="email"')}<p id="fmsg" class="warn" role="alert"></p><button class="go wide">Email me a link</button></form>`)
+const newPass = () => open(`<h2>Pick a new password</h2><form data-f="newpass">${field('New password', 'pass', '', 'type="password" required minlength="10" autocomplete="new-password"', 'At least 10 characters')}<p id="nmsg" class="warn" role="alert"></p><button class="go wide">Save new password</button></form>`)
+// Someone opened a link from one of our emails.
+async function fromEmail() {
+  if (!S.link) return
+  const { data } = await S.sb.auth.getSession(); if (location.hash) history.replaceState(null, '', location.pathname + location.search)
+  if (S.link === 'reset' && data.session) return newPass()
+  open('<h2>That link is old or already used</h2><p>If you were making an account, try signing in. It may already be done.</p><button class="go wide" data-a="account">Sign in</button><button class="wide" data-a="forgot" style="margin-top:10px">Email me a new password link</button>')
+}
 // After signing up. The password stays in memory only, so coming back from the email can finish the job without typing it again.
 function mailSheet() {
   open(`<h2 style="font-size:34px">Now check your email</h2><p>We sent a link to <b>${esc(localStorage.confirm || '')}</b>. Your account isn't ready until you tap it.</p><ol><li>Open your email and look for one about confirming your account. It comes from <b>Clean Plates</b> or <b>Supabase</b>, the company that stores your backup.</li><li>Tap the link in it. If the page won't open, that's OK. It still worked.</li><li>Come back here.</li></ol><p id="mmsg" class="warn" role="alert"></p><button class="go wide" data-a="tapped">I tapped the link</button><button class="wide" data-a="mailagain" style="margin-top:10px">Send it again</button><p class="mute" style="margin-top:12px">Not there? Check spam. It can take a few minutes.</p>`)
@@ -757,7 +766,7 @@ const A = {
     setProfile({ proGoal: g === T.sug ? null : g, ...(k !== T.kcal ? { kcalAdj: k - T.auto, kcalAdjDay: TODAY() } : {}) }); sheet.close(); render(); toast('Goals saved')
   },
   requiz: () => { ui.draft = { ...profile() }; ui.q = 0; sheet.close(); render(false) }, qback: () => { if (ui.q) { ui.q--; render(false) } else if (profile()) { ui.draft = null; render(false) } else account() },
-  account: () => account(), tapped: () => tapped(), mailsheet: () => ui.cred ? mailSheet() : account('Tapped the link in the confirmation email? Sign in here and your backup turns on.'),
+  account: () => account(), forgot: () => forgot(sheet.querySelector('form[data-f=account] [name=email]')?.value || localStorage.confirm || ''), tapped: () => tapped(), mailsheet: () => ui.cred ? mailSheet() : account('Tapped the link in the confirmation email? Sign in here and your backup turns on.'),
   mailagain: async () => { const m = $('#mmsg'); m.textContent = 'Sending…'; const { error } = await S.sb.auth.resend({ type: 'signup', email: localStorage.confirm, options: { emailRedirectTo: location.origin + location.pathname } }); if (m.isConnected) m.textContent = error ? 'It could not send right now. Wait an hour, then try again.' : 'Sent. Look for the newest email.' }, signout: async () => { await S.sb.auth.signOut(); sheet.close(); toast('Signed out. Your data is still on this phone.') },
   export: () => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify(S.dump(), null, 1)], { type: 'application/json' })); a.download = `clean-plates-${TODAY()}.json`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000) },
 }
@@ -790,6 +799,18 @@ document.addEventListener('submit', async e => {
   if (k === 'meal') { const t = E.sumFood(S.list('food').filter(x => x.d === ui.foodDay && x.meal === +v('k'))); S.put('saved', slug(v('name')), { name: v('name'), per: '1 meal', kcal: t.kcal, p: t.p, c: t.c, f: t.f, n: 3, meal: +v('k'), last: ui.foodDay }); toast('Saved. It is now in your usuals.') }
   if (k === 'supp') { if (v('end') && v('end') < v('start')) return toast('The stop date is before the start date.'); S.put('supp', v('id') || S.uid(), { name: v('name'), type: picked(f, 'type'), dose: v('dose'), start: v('start'), end: v('end') || null }) }
   if (k === 'suppnote') { if (v('text')) S.put('suppnote', S.uid(), { supp: v('supp'), d: TODAY(), t: Date.now(), text: v('text') }); return suppSheet(v('supp')) }
+  if (k === 'forgot') {
+    const email = v('email'), b = f.querySelector('button'), m = $('#fmsg'); b.disabled = true; m.textContent = 'One moment…'
+    const { error } = await S.sb.auth.resetPasswordForEmail(email, { redirectTo: location.origin + location.pathname }); if (!m.isConnected) return
+    if (error) { b.disabled = false; return void (m.textContent = /security purposes|seconds/i.test(error.message) ? 'We just sent one. Wait a minute, then try again.' : /rate limit/i.test(error.message) ? 'Too many emails went out just now. Wait an hour, then try again.' : 'It could not send right now. Check your signal and try again.') }
+    return open(`<h2>Check your email</h2><p>If <b>${esc(email)}</b> has an account, a link is on its way.</p><ol><li>Tap the link in the email.</li><li>Pick a new password on the page that opens.</li><li>Come back here and sign in with it.</li></ol><button class="go wide" data-a="account">Sign in</button><p class="mute" style="margin-top:12px">Not there? Check spam. It can take a few minutes.</p>`)
+  }
+  if (k === 'newpass') {
+    const b = f.querySelector('button'), m = $('#nmsg'); b.disabled = true; m.textContent = 'One moment…'
+    const { error } = await S.sb.auth.updateUser({ password: f.elements.pass.value }); if (!m.isConnected) return
+    if (error) { b.disabled = false; return void (m.textContent = /different from the old/i.test(error.message) ? "That's already your password. You can sign in with it." : error.message) }
+    return open('<h2>Your password is changed</h2><p>Go back to Clean Plates on your home screen and sign in with the new one.</p><button class="go wide" data-a="close">Done</button>')
+  }
   if (k === 'account') {
     const up = e.submitter?.value === 'up', msg = $('#amsg'), cred = { email: v('email'), password: f.elements.pass.value }; msg.textContent = 'One moment…'
     // Someone who already has an account often taps Make account. No email is sent for that, so try to sign them in first.
@@ -808,6 +829,6 @@ let day0 = TODAY(); document.addEventListener('visibilitychange', () => { if (!d
 const typing = () => /INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName)
 const counted = countShots()
 await S.open(() => { if (!typing() && !(ui.draft && Object.keys(ui.draft).length)) { if (profile() && ui.draft) ui.draft = null; render() } })
-await counted; render(); if ('serviceWorker' in navigator) { const had = navigator.serviceWorker.controller; navigator.serviceWorker.register('sw.js'); navigator.serviceWorker.addEventListener('controllerchange', () => { if (had && !typing() && !sheet.open && !ui.lift && !ui.draft) location.reload() }) }
+await counted; render(); fromEmail(); if ('serviceWorker' in navigator) { const had = navigator.serviceWorker.controller; navigator.serviceWorker.register('sw.js'); navigator.serviceWorker.addEventListener('controllerchange', () => { if (had && !typing() && !sheet.open && !ui.lift && !ui.draft) location.reload() }) }
 setInterval(maybeWater, 30000); setTimeout(maybeWater, 1500); document.addEventListener('visibilitychange', () => { if (!document.hidden) setTimeout(maybeWater, 800) })
 document.addEventListener('touchstart', () => {}, { passive: true }) // iPhones only show a pressed button when something listens for touches

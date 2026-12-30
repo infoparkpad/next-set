@@ -2,6 +2,8 @@
 import { createClient } from '@supabase/supabase-js'
 const URL_ = 'https://suxjbrmxyuciebfirjxi.supabase.co', KEY = 'sb_publishable_q0qsLIv5o-j0ogms_dje8g_vxyp33GG'
 export const API = { url: URL_, key: KEY }
+// What an email link brought along. Read before the client below, which empties the address.
+const hash_ = new URLSearchParams(location.hash.slice(1)); export const link = hash_.get('error_code') ? 'old' : hash_.get('type') === 'recovery' && hash_.get('access_token') ? 'reset' : ''
 export const sb = createClient(URL_, KEY, { auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true } })
 const rows = new Map(); let idb, tell = () => {}, busy = false, again = false, timer
 export const status = { user: null, state: 'off', error: '' }
