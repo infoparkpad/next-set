@@ -140,11 +140,14 @@ export function stuck(h) {
   const four = h.slice(-4), top = four.slice(1).map(x => best(x.sets))
   return between(four[0].d, four[3].d) >= 21 && Math.max(...top) <= best(four[0].sets) * 1.005 && work(four[3].sets)[0].w >= Math.max(...four.flatMap(x => x.sets.map(s => s.w))) * .97
 }
-/** Lighter sets to do first, for a heavy lift. */
-export function warmup(l, w) {
-  const r5 = x => Math.max(5, Math.round(x / 5) * 5)
-  if (l.unit === 'bar') return w < 75 ? [] : [[45, 10], ...(w >= 115 ? [[r5(w * .55), 6]] : []), [r5(w * .8), 3]].filter(([x], i, a) => !i || x > a[i - 1][0])
-  return ['plate', 'stack', 'db'].includes(l.unit) && w >= 40 ? [[r5(w * .5), 8], [r5(w * .75), 4]] : []
+/** Lighter sets to do first, for a heavy lift. Kept to one or two unless it is really heavy. `warm` means an earlier lift already worked the same muscle. */
+// Loads that are quick to put on a bar: nothing, then 10s, 25s, 45s and so on.
+const EASY = [45, 65, 95, 135, 185, 225, 275, 315, 365, 405], easy = x => EASY.filter(e => e <= x).pop() || 45
+export function warmup(l, w, warm) {
+  const r5 = x => Math.max(5, Math.round(x / 5) * 5), r = x => l.unit === 'db' ? r5(x) : Math.max(10, Math.round(x / 10) * 10)
+  if (l.unit === 'bar') { if (w < 75) return []; if (warm) return [[easy(w * .75), 5]]; return w < 95 ? [[45, 10]] : w <= 185 ? [[45, 10], [easy(w * .75), 5]] : [[45, 10], [easy(Math.min(w * .62, easy(w * .83) - 1)), 5], [easy(w * .83), 3]] }
+  if (!['plate', 'stack', 'db'].includes(l.unit) || w < 40) return []
+  return warm || w < (l.unit === 'db' ? 60 : 180) ? [[r(w * .6), 6]] : [[r(w * .5), 8], [r(w * .75), 4]]
 }
 /** The sets that count: the weight used most, or the heavier one in a tie. Warm ups and lighter last sets stay out of it. */
 export function work(sets) {
@@ -277,15 +280,23 @@ const HURTS = { hip: 'barbell-romanian-deadlift kettlebell-romanian-deadlift mac
   knee: 'sissy-squat walking-lunge front-squat barbell-squat dumbbell-bulgarian-split-squat front-foot-elevated-split-squat machine-leg-extension kettlebell-thruster',
   elbow: 'ez-bar-skullcrusher diamond-push-ups ez-bar-preacher-curl machine-preacher-curl cable-overhead-straight-bar-extensions',
 }
+/** What a gym can have, in plain groups. */
+export const GEAR = [['bar', 'Squat rack and barbells'], ['smith', 'Smith machine'], ['db', 'Dumbbells'], ['cable', 'Cables'], ['stack', 'Weight machines'], ['plate', 'Plate loaded machines, like a hack squat']]
+const EITHER = { 'lat-pulldown': ['stack', 'cable'], 'neutral-grip-lat-pulldown': ['stack', 'cable'], 'machine-seated-cable-row': ['stack', 'cable'], 'machine-leg-press': ['stack', 'plate'], 'calf-press': ['stack', 'plate'], 'meadows-row': ['bar'] }
+const needs = l => EITHER[l.id] || (l.id.startsWith('smith') ? ['smith'] : l.eq[0] === 'db' ? ['db'] : { bar: ['bar'], ezbar: ['bar'], cable: ['cable'], stack: ['stack'], assist: ['stack'], plate: ['plate'] }[l.unit])
+/** No list means the usual gym, with all of it. */
+const inGym = (l, p) => !p?.gymHas || !needs(l) || needs(l).some(x => p.gymHas.includes(x))
 export function doable(l, place, profile, sore = []) {
   if (sore.includes(l.id) || (profile.hurts || []).some(h => HURTS[h]?.split(' ').includes(l.id))) return false
-  if (place === 'gym') return !['bw', 'band'].includes(l.eq[0]) && l.unit !== 'kb'
+  if (place === 'gym') return !['bw', 'band'].includes(l.eq[0]) && l.unit !== 'kb' && inGym(l, profile)
   if (l.id === 'inverted-row' && profile.barType === 'door') return false // a doorway bar is too high to row under
   if (l.unit === 'kb' && profile.homeKb && !own(l, profile).length || /^db/.test(l.unit) && profile.homeDb && !own(l, profile).length) return false
   return l.eq.every(e => e === 'bw' || (profile.home || []).includes(e))
 }
 export function choices(g, place, profile, sore) {
-  const c = LIFTS.filter(l => l.g === g && doable(l, place, profile, sore))
+  let c = LIFTS.filter(l => l.g === g && doable(l, place, profile, sore))
+  // A small gym may have nothing for a muscle. Bodyweight comes next, and a plan spot is never left empty.
+  if (!c.length && place === 'gym' && profile?.gymHas) { c = LIFTS.filter(l => l.g === g && l.eq[0] === 'bw' && doable(l, 'home', profile, sore)); if (!c.length) c = LIFTS.filter(l => l.g === g && doable(l, place, { ...profile, gymHas: null }, sore)); const d = c.filter(l => l.eq[0] === 'db'); if (d.length) c = d }
   // At home, anything with weight comes before bodyweight.
   return place === 'home' ? c.sort((a, b) => (a.unit === 'bw') - (b.unit === 'bw')) : c
 }

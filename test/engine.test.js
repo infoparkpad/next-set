@@ -204,3 +204,13 @@ test('yesterday is talked about as yesterday', () => {
   const y = E.addDays(today, -1), foods = d => [{ d, kcal: 1500, p: 60, c: 100, f: 60 }], c = E.checkin(y, C({ foods: foods(y), profile: { ...P, goal: 'both' } })), all = [c.head, ...c.good, ...c.bad].join(' ')
   assert.doesNotMatch(all, /today|You are|Protein is|to grow/); assert.match(all, /You were 1,\d+ calories short of your goal/); assert.match(E.checkin(today, C({ foods: foods(today) })).bad.join(' '), /You are .* to grow/)
 })
+test('warm ups stay short', () => {
+  const b = E.LIFT['barbell-bench-press']; assert.deepEqual(E.warmup(b, 150), [[45, 10], [95, 5]]); assert.deepEqual(E.warmup(b, 145), [[45, 10], [95, 5]]); assert.deepEqual(E.warmup(b, 225), [[45, 10], [135, 5], [185, 3]]); for (let w = 75; w <= 500; w += 5) { const u = E.warmup(b, w).map(x => x[0]); assert.ok(u.every((x, i) => x < w && (!i || x > u[i - 1])), w + ':' + u) }; assert.equal(E.warmup(b, 275).length, 3); assert.equal(E.warmup(b, 150, true).length, 1); assert.equal(E.warmup(E.LIFT['dumbbell-incline-bench-press'], 50).length, 1)
+})
+test('every gym gets a full plan from only what it has', () => {
+  for (const gymHas of [['smith', 'db', 'cable', 'stack'], ['db', 'cable'], ['db'], ['bar'], ['stack']]) for (const plan of ['A', 'B', 'C']) {
+    const s = E.session(plan, C({ place: 'gym', profile: { ...P, gymHas } })), full = E.session(plan, C({ place: 'gym' })), at = gymHas + ' ' + plan; assert.equal(s.items.length, full.items.length, at); assert.equal(new Set(s.items.map(i => i.lift)).size, s.items.length, at)
+    for (const i of s.items) { const l = E.LIFT[i.lift]; if (!gymHas.includes('bar')) assert.ok(l.unit !== 'bar' && l.unit !== 'ezbar' || l.id.startsWith('smith') && gymHas.includes('smith'), at + ' ' + l.id); if (!gymHas.includes('cable')) assert.notEqual(l.unit, 'cable', at + ' ' + l.id); if (!gymHas.includes('stack')) assert.ok(l.unit !== 'stack' || gymHas.includes('cable') && /pulldown|row/.test(l.id), at + ' ' + l.id) }
+  }
+  assert.deepEqual(E.session('A', C({ place: 'gym', profile: { ...P, gymHas: null } })), E.session('A', C({ place: 'gym' })))
+})
