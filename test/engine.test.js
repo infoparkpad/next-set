@@ -222,3 +222,8 @@ test('rests fit the time, and big lifts keep the most', () => {
 })
 
 test('no warm ups means less time', () => { const c = { place: 'gym', profile: { ...P, minutes: 60 }, prefs: { rest: E.REST } }, a = E.session('A', C(c)), b = E.session('A', C({ ...c, prefs: { ...c.prefs, nowarm: true } })); assert.ok(b.nowarm && E.timeParts(b).warm === 0 && E.timeParts(a).warm > 0) })
+
+test('a day of lifting adds up, and compares with last time', () => { const y = E.addDays(today, -7), S = (w, r) => ({ w, r, ok: 1 }), W = (id, d, start, items) => ({ id, d, start, end: start + 30 * 6e4, done: true, v: 2, plan: 'A', items: items.map(([lift, ...sets]) => ({ lift, sets })) }), t = Date.now()
+  const past = W('p', y, t - 7 * 864e5, [['barbell-bench-press', S(140, 8)]]), one = W('a', today, t - 7e6, [['barbell-bench-press', S(145, 8), S(145, 7)], ['dumbbell-curl', S(30, 10)]]), two = W('b', today, t - 3e6, [['dumbbell-curl', S(30, 11)]])
+  assert.equal(E.liftDay([past], today), null); const a = E.liftDay([past, one], today); assert.equal(a.sets, 3); assert.equal(a.mins, 30); assert.match(a.lifts[0].say, /^5 lb heavier/); assert.equal(a.lifts[1].say, 'First time'); const b = E.liftDay([past, one, two], today); assert.equal(b.sets, 4); assert.equal(b.mins, 60); assert.equal(b.lifts.length, 2); assert.ok(b.works.length) })
+test('yesterday keeps what you ate', () => { const d = E.addDays(today, -1), c = E.checkin(d, C({ foods: [{ d, name: 'Chicken', kcal: 600, p: 60, c: 40, f: 20 }, { d, name: 'Apple', kcal: 90, p: 0, c: 24, f: 0 }] })); assert.equal(c.ate.kcal, 690); assert.deepEqual(c.ate.top, ['Chicken']) })

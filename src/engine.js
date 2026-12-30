@@ -573,6 +573,20 @@ export function dailyIdeas(p, need, hour, foods, today) {
   return pick && !now.has(pick.f.name) && pick.f.kcal <= need.kcal + 100 && !all.some(i => i.name === pick.f.name) ? [{ ...pick.f, own: pick.n }, ...all] : all
 }
 
+/* ---------- what you lifted on a day ---------- */
+export function liftDay(workouts, d) {
+  const ws = workouts.filter(w => w.done && !w.from && w.d === d).sort(byDate), by = new Map(), hit = {}; if (!ws.length) return null
+  for (const w of ws) for (const x of w.items) { const s = x.sets.filter(s => s.ok), l = LIFT[x.lift]; if (!s.length || !l) continue; by.set(x.lift, [...(by.get(x.lift) || []), ...s]); for (const [m, k] of l.m) if (k >= .5) hit[m] = (hit[m] || 0) + k * s.length }
+  if (!by.size) return null
+  const lifts = [...by].map(([lift, sets]) => {
+    const l = LIFT[lift], last = history(workouts.filter(w => w.d < d && !w.light), lift).at(-1)?.sets, top = a => a.reduce((x, y) => y.w > x.w || y.w === x.w && y.r > x.r ? y : x); let say = last ? 'Same as last time' : 'First time'
+    if (last) { const a = top(last), b = top(sets), w = Math.round((b.w - a.w) * 10) / 10, r = b.r - a.r, was = `${Math.abs(w)} lb`; if (WEIGHTED.has(l.unit) && w) say = `${was} ${w > 0 ? 'heavier' : 'lighter'} than last time`; else if (l.unit === 'assist' && w) say = `${was} ${w < 0 ? 'less' : 'more'} help than last time`; else if (r) say = `${Math.abs(r)} ${r > 0 ? 'more' : 'fewer'} ${/Count seconds/.test(l.why) ? 'second' : 'rep'}${Math.abs(r) > 1 ? 's' : ''} on your best set` }
+    return { lift, sets, say }
+  })
+  const mins = ws.map(w => (w.end - w.start) / 6e4), names = [...new Set(ws.map(doneName))]
+  return { names, lifts, sets: lifts.reduce((n, x) => n + x.sets.length, 0), mins: mins.every(m => m >= 3) ? Math.round(mins.reduce((a, b) => a + b)) : 0, works: Object.entries(hit).sort((a, b) => b[1] - a[1]).slice(0, 3).map(x => x[0]), prs: ws.flatMap(w => records(workouts, w)).filter((p, i, a) => a.findLastIndex(q => q.lift === p.lift) === i) }
+}
+
 /* ---------- daily check-in ---------- */
 export function checkin(d, ctx) {
   const T = targets(ctx.profile), goal = ctx.profile.stepGoal || 8000, bulk = (ctx.profile.goal || 'bulk') !== 'cut', on = x => sumFood(ctx.foods.filter(f => f.d === x)), t = on(d)
@@ -600,7 +614,8 @@ export function checkin(d, ctx) {
   const avg = fed.length >= 3 ? { kcal: k(mean(fed.map(x => x.kcal))), p: k(mean(fed.map(x => x.p))), n: fed.length } : null
   const weekOk = avg && avg.p >= T.p * .85 && Math.abs(avg.kcal - T.kcal) < T.kcal * .12
   const head = !bad.length ? 'Good day' : bad.length === 1 ? 'Mostly on track' : weekOk ? 'Off day, good week' : lowSteps && fatty ? 'Low activity and high fat' : 'Off track'
-  return { head, good, bad, next: next.slice(0, 3), avg, T, need: { kcal: T.kcal - t.kcal, p: T.p - t.p, f: T.f - t.f }, weekOk }
+  const ate = t.n ? { kcal: t.kcal, p: t.p, c: t.c, f: t.f, top: [...ctx.foods.filter(f => f.d === d && f.p >= 10).reduce((m, f) => m.set(f.name, (m.get(f.name) || 0) + f.p), new Map())].sort((a, b) => b[1] - a[1]).slice(0, 3).map(x => x[0]) } : null
+  return { head, good, bad, ate, next: next.slice(0, 3), avg, T, need: { kcal: T.kcal - t.kcal, p: T.p - t.p, f: T.f - t.f }, weekOk }
 }
 
 /* ---------- supplements and peptides ---------- */
