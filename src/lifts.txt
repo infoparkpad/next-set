@@ -35,7 +35,8 @@ barbell-squat|Back squat|squat|gym|bar|1.3|5-8|Jeff Nippard|Top tier for quads, 
 belt-squat|Belt squat|squat|gym|plate|1.2|8-12|Mike Israetel|His favorite for quads. Hard on the legs, easy on the back.
 pendulum-squat-v-squat|Pendulum squat|squat|gym|plate|0.8|8-12|Jeff Nippard|Top tier for quads, with a very deep bottom.
 smith-machine-squat|Smith squat|squat|gym|bar|1.25|6-10|Jeff Nippard|Top tier for quads. Put your feet slightly forward.
-machine-leg-press|Leg press|squat|gym|plate|2.2|8-15|Greg Nuckols|He points out you can do more hard sets on this than on squats.
+machine-leg-press|Leg press with plates|squat|gym|plate|2.2|8-15|Greg Nuckols|He points out you can do more hard sets on this than on squats.
+seated-leg-press|Seated leg press|squat|gym|stack|1.6|8-15||The seated machine with a pin. Set the seat so your knees start well bent.
 front-squat|Front squat|squat|gym|bar|1.05|5-8||Upright chest, more quads.
 kettlebell-goblet-squat|Goblet squat|squat|kb|kb|0.5|10-20||The best place to start squatting at home.
 dumbbell-goblet-squat|Dumbbell goblet squat|squat|db|db1|0.5|10-20||Hold one dumbbell at your chest and sit deep.

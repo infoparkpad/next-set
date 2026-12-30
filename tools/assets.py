@@ -6,8 +6,9 @@ D, O = repo + '/data/', site + '/3d/'
 shutil.rmtree(O, ignore_errors=True)
 for d in ('clips', 'rigs', 'skins', 'equipment'): os.makedirs(O + d)
 cat = {e['id']: e for e in json.load(open(D + 'catalog.json'))}
+CLIP = {'seated-leg-press': 'machine-leg-press'} # lifts that borrow another lift's figure
 rows = [l.rstrip('\n').split('|') for l in open('src/lifts.txt') if l[0] != '#']
-miss = [r[0] for r in rows if r[0] not in cat]
+miss = [r[0] for r in rows if CLIP.get(r[0], r[0]) not in cat]
 if miss: sys.exit('not in catalog: ' + ' '.join(miss))
 def read(p):
     b = open(p, 'rb').read(); s = struct.unpack('<I', b[4:8])[0]
@@ -19,6 +20,7 @@ def faces(h, p):
         yield g, f[i:i+c//3]; i += c // 3
 rigs, gear = set(), set()
 for r in rows:
+    if r[0] in CLIP: continue
     for sex in ('male', 'female'):
         h, _ = read(f'{D}clips/{r[0]}-{sex}.bin'); rigs.add(h['rig'])
         gear |= {x for x in [h.get('prop'), h.get('stationary'), *[p[0] for p in h.get('pieces', [])], *h.get('rigid', [])] if x}
@@ -54,7 +56,9 @@ for s in ('male', 'female'): shutil.copy(f'{D}skins/{s}.jpg', O + 'skins/')
 open(site + '/licenses.txt', 'w').write('Clean Plates uses these MIT-licensed works.\n\ntalktofit-3d-exercises\n' + open(repo + '/LICENSE').read() + '\n\ngym3d\n' + open(D + 'equipment/gym3d-LICENSE.txt').read())
 out = []
 for i, name, g, eq, unit, ratio, reps, coach, why in rows:
-    lo, hi = map(int, reps.split('-')); c = cat[i]
+    lo, hi = map(int, reps.split('-')); c = cat[CLIP.get(i, i)]
     out.append(dict(id=i, name=name, g=g, eq=eq.split(','), unit=unit, r=float(ratio), lo=lo, hi=hi, coach=coach, why=why, m=[[m['name'], m['share']] for m in c['muscles']], bad=[[m['id'], m['region'], m['label']] for m in c['mistakes']]))
+for x in out:
+    if x['id'] in CLIP: x['clip'] = CLIP[x['id']]
 open('src/lifts.js', 'w').write('// Made by tools/assets.py from src/lifts.txt\nexport const LIFTS = [\n' + ',\n'.join(json.dumps(x, separators=(',', ':')) for x in out) + '\n]\nexport const MUSCLES = ' + json.dumps(MUSCLES) + '\n')
 for x in out: print(x['id'], x['m'][0][0], end='; ')

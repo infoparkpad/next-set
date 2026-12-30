@@ -33,3 +33,4 @@ test('last time is never taken for today', () => {
   for (const e of ['✓', 'Vv', 'v', '', 'VY |']) assert.equal(showSets(r('1     115lbs x 10       125       10      ' + e).sets), '125x10', e)
   for (const l of ['1 115lbs x 10', '2 15lbs x 9 125', '1 115lbs x 10 l25 1O']) { const x = r(l); assert.equal(x.sets.length, 0, l); assert.ok(x.lost) }
 })
+test('the two leg presses stay apart', () => assert.deepEqual(go('12/22\nseated leg press 3x10 180').map(x => x[1].split(':')[0]).concat(go('12/22\nleg press 3x10 270').map(x => x[1].split(':')[0])), ['seated-leg-press', 'machine-leg-press']))

@@ -282,7 +282,7 @@ const HURTS = { hip: 'barbell-romanian-deadlift kettlebell-romanian-deadlift mac
 }
 /** What a gym can have, in plain groups. */
 export const GEAR = [['bar', 'Squat rack and barbells'], ['smith', 'Smith machine'], ['db', 'Dumbbells'], ['cable', 'Cables'], ['stack', 'Weight machines'], ['plate', 'Plate loaded machines, like a hack squat']]
-const EITHER = { 'lat-pulldown': ['stack', 'cable'], 'neutral-grip-lat-pulldown': ['stack', 'cable'], 'machine-seated-cable-row': ['stack', 'cable'], 'machine-leg-press': ['stack', 'plate'], 'calf-press': ['stack', 'plate'], 'meadows-row': ['bar'] }
+const EITHER = { 'lat-pulldown': ['stack', 'cable'], 'neutral-grip-lat-pulldown': ['stack', 'cable'], 'machine-seated-cable-row': ['stack', 'cable'], 'calf-press': ['stack', 'plate'], 'meadows-row': ['bar'] }
 const needs = l => EITHER[l.id] || (l.id.startsWith('smith') ? ['smith'] : l.eq[0] === 'db' ? ['db'] : { bar: ['bar'], ezbar: ['bar'], cable: ['cable'], stack: ['stack'], assist: ['stack'], plate: ['plate'] }[l.unit])
 /** No list means the usual gym, with all of it. */
 const inGym = (l, p) => !p?.gymHas || !needs(l) || needs(l).some(x => p.gymHas.includes(x))
