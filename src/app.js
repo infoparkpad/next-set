@@ -792,7 +792,12 @@ document.addEventListener('submit', async e => {
   if (k === 'suppnote') { if (v('text')) S.put('suppnote', S.uid(), { supp: v('supp'), d: TODAY(), t: Date.now(), text: v('text') }); return suppSheet(v('supp')) }
   if (k === 'account') {
     const up = e.submitter?.value === 'up', msg = $('#amsg'), cred = { email: v('email'), password: f.elements.pass.value }; msg.textContent = 'One moment…'
-    const { data, error } = up ? await S.sb.auth.signUp({ ...cred, options: { emailRedirectTo: location.origin + location.pathname } }) : await S.sb.auth.signInWithPassword(cred)
+    // Someone who already has an account often taps Make account. No email is sent for that, so try to sign them in first.
+    let { data, error } = await S.sb.auth.signInWithPassword(cred)
+    if (up && error) {
+      ({ data, error } = await S.sb.auth.signUp({ ...cred, options: { emailRedirectTo: location.origin + location.pathname } }))
+      if (!error && !data.session && data.user?.identities?.length === 0) return void (msg.textContent = 'You already have an account with this email, but the password is different. Try the one you used before, then tap Sign in.')
+    }
     if (error && /not confirmed/i.test(error.message) || up && !error && !data.session) { ui.cred = cred; localStorage.confirm = cred.email; return mailSheet() }
     if (error) return void (msg.textContent = /invalid login/i.test(error.message) ? 'That email and password do not match.' : /rate limit/i.test(error.message) ? 'Too many emails went out just now. Wait an hour, then try again.' : error.message)
     return signedIn()

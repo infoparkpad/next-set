@@ -1,13 +1,15 @@
 // The Google key and the steps address follow the account to a new phone, with a pretend server that keeps rows per account.
 const { chromium, devices } = require('playwright'), { createHash } = require('crypto'), { readFileSync } = require('fs'), errs = [], ok = (n, x) => x || errs.push(n)
 const A = '00000000-0000-4000-8000-00000000000a', B = '00000000-0000-4000-8000-00000000000b', STEP = 'ab'.repeat(24), sha = s => createHash('sha256').update(s).digest('hex')
-const db = { [A]: new Map(), [B]: new Map() }, keys = { [A]: sha(STEP) }, enc = o => Buffer.from(JSON.stringify(o)).toString('base64url'), exp = Math.floor(Date.now() / 1e3) + 36e3; let tick = 0
+const db = { [A]: new Map(), [B]: new Map() }, keys = { [A]: sha(STEP) }, enc = o => Buffer.from(JSON.stringify(o)).toString('base64url'), exp = Math.floor(Date.now() / 1e3) + 36e3; let tick = 0, ups = 0
 ;(async () => {
   const b = await chromium.launch()
   const phone = async () => {
     const c = await b.newContext({ ...devices['iPhone 13'], serviceWorkers: 'block', acceptDownloads: true }), p = await c.newPage(); p.setDefaultTimeout(8000); p.on('pageerror', e => errs.push(e.message))
     await c.route('https://*.supabase.co/**', r => { const q = r.request(), u = q.url(), m = q.method(), H = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': '*' }, say = (x, status = 200) => r.fulfill({ status, headers: H, contentType: 'application/json', body: JSON.stringify(x) })
       if (m === 'OPTIONS') return r.fulfill({ status: 204, headers: H })
+      if (u.includes('/signup')) { ups++; return say({ id: A, aud: 'authenticated', role: '', email: 'x@example.invalid', identities: [], confirmation_sent_at: '2026-01-01T00:00:00Z', created_at: '2026-01-01T00:00:00Z' }) }
+      if (u.includes('/token') && q.postDataJSON().password !== 'pretend-pass-1') return say({ code: 400, error_code: 'invalid_credentials', msg: 'Invalid login credentials' }, 400)
       if (u.includes('/token')) { const id = /^b@/.test(q.postDataJSON().email) ? B : A, user = { id, aud: 'authenticated', role: 'authenticated', email: 'x@example.invalid', app_metadata: {}, user_metadata: {}, created_at: '2026-01-01T00:00:00Z' }; return say({ access_token: `${enc({ alg: 'HS256', typ: 'JWT' })}.${enc({ sub: id, exp, role: 'authenticated' })}.c2ln`, token_type: 'bearer', expires_in: 36000, expires_at: exp, refresh_token: 'pretend', user }) }
       if (u.includes('/logout')) return r.fulfill({ status: 204, headers: H })
       const me = JSON.parse(Buffer.from(q.headers().authorization.split('.')[1], 'base64url')).sub, list = x => Array.isArray(x) ? x : [x]
@@ -33,5 +35,8 @@ const db = { [A]: new Map(), [B]: new Map() }, keys = { [A]: sha(STEP) }, enc = 
   db[A].delete('step-key'); const p3 = await phone(); await signIn(p3, 'a'); await p3.click('[data-a=settings]'); await p3.click('dialog [data-a=stepsetup]'); await p3.waitForSelector('[data-a=stepfresh]'); ok('left alone', keys[A] === sha(STEP)); await p3.screenshot({ path: `${process.argv[2]}/k2.png` }); await p3.click('[data-a=stepfresh]'); await p3.waitForSelector('dialog code', { state: 'attached' }); ok('new when asked', keys[A] !== sha(STEP)); await p3.waitForTimeout(1800); ok('new one saved', sha(db[A].get('step-key').data.k) === keys[A]); await p3.click('dialog .x'); await p3.waitForTimeout(300)
   // Someone else signing in on phone 1 never gets account A's keys.
   const p4 = await phone(); await p4.evaluate(a => { localStorage.owner = a; localStorage.setItem('gemini-key', 'a-secret') }, A); await signIn(p4, 'b'); await resync(p4); ok('no key for B', !(await keyIn(p4)) && !db[B].has('photo-key') && !db[B].has('step-key') && await p4.evaluate(() => !localStorage['gemini-key']))
+  // Someone with an account taps Make account by mistake.
+  const p5 = await phone(); await p5.click('button:has-text("Sign in instead")'); await p5.fill('[name=email]', 'a@example.invalid'); await p5.fill('[name=pass]', 'not-the-password'); await p5.click('dialog button[value=up]'); await p5.waitForFunction(() => /already have an account/.test(document.querySelector('#amsg')?.textContent || '')); ok('no email screen', !await p5.evaluate(() => localStorage.confirm) && ups === 1); await p5.screenshot({ path: `${process.argv[2]}/k3.png` })
+  await p5.fill('[name=pass]', 'pretend-pass-1'); await p5.click('dialog button[value=up]'); await p5.waitForSelector('[data-a=settings]'); ok('signed in, no new account', ups === 1 && (await rows(p5)).some(r => r.id === 'profile'))
   console.log('errors:', errs.length ? errs : 'none'); await b.close()
 })().catch(e => { console.log('FAILED', e.message.slice(0, 600), errs); process.exit(1) })
