@@ -281,7 +281,7 @@ async function awake() { try { if (active() && ui.lift && !document.hidden) wake
 document.addEventListener('visibilitychange', awake)
 // With the app open the bell is enough, so the notice is called off just before it would come. Leave the app and it is back on.
 const alertText = () => { const w = active(), x = w?.items[ui.i]; if (!x) return ''; const l = E.LIFT[x.lift], v = ui.v; return `${l.name}, ${w.circuit ? 'round' : 'set'} ${ui.s + 1}${v ? `: ${setText(l, v)}` : ''}` }
-const tellServer = () => { if (AL.on()) AL.rest(ui.rest > Date.now() && (document.hidden || ui.rest - Date.now() > 3000) ? ui.rest : 0, alertText()) }
+const tellServer = () => { if (AL.on() && !(document.hidden && ui.rest <= Date.now())) AL.rest(ui.rest > Date.now() && (document.hidden || ui.rest - Date.now() > 3000) ? ui.rest : 0, alertText()) }
 setInterval(tellServer, 250); document.addEventListener('visibilitychange', () => { tellServer(); if (!document.hidden) AL.clear() })
 document.addEventListener('click', () => { if (audio && ui.lift) bellOn() }) // the iPhone turns sound off after a call or another app
 // One list for every place a lift gets picked. Type to search all of them.
