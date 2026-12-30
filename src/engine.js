@@ -95,8 +95,10 @@ export function work(sets) {
   const n = {}; for (const s of sets) n[s.w] = (n[s.w] || 0) + 1
   const w = +Object.keys(n).sort((a, b) => n[b] - n[a] || b - a)[0]; return sets.filter(s => s.w === w)
 }
+/** One much lighter day with plenty of reps doesn't mean the lift got weaker. Two in a row are taken at their word. */
+const lightDay = h => { const [a, b] = h.slice(-2).map(x => work(x.sets)); return h.length > 2 && between(h.at(-2).d, h.at(-1).d) <= 21 && b[0].w > 0 && b[0].w <= a[0].w * .75 && best(b) < best(a) * .95 && Math.min(...b.map(s => s.r)) >= Math.min(...a.map(s => s.r)) }
 function fullSuggest(id, ctx) {
-  const lift = LIFT[id], home = ctx.place === 'home' ? own(lift, ctx.profile) : null, h = history(ctx.workouts.filter(w => !w.light), id), last = h.at(-1)
+  const lift = LIFT[id], home = ctx.place === 'home' ? own(lift, ctx.profile) : null, h = history(ctx.workouts.filter(w => !w.light), id), easy = lightDay(h), last = easy ? h.at(-2) : h.at(-1)
   const { lo, hi } = lift
   if (!last) {
     if (lift.unit === 'bw') return { w: 0, r: Math.round((lo + hi) / 2), why: 'First time. Stop 2 reps before you would fail.', first: true }
@@ -107,7 +109,9 @@ function fullSuggest(id, ctx) {
   }
   const did = lift.unit === 'bw' ? last.sets : work(last.sets), w = did[0].w, reps = did.map(s => s.r), low = Math.min(...reps), gap = between(last.d, ctx.today), left = did.at(-1).left
   if (lift.unit === 'bw') return { w: 0, r: low >= hi ? low + 1 : low + 1, why: low >= hi ? 'You passed the top of the range. Slow the way down or move to a harder version.' : `You got ${reps.join(', ')} last time. Beat your lowest set by one.` }
-  if (gap > 21) return { w: lift.unit === 'assist' ? w + 10 : fit(lift, w * .9, home), r: lo, why: `It has been ${gap} days. Come back a little lighter.` }
+  // A close cousin done lately, like a close grip pulldown, means the muscle never had time off.
+  const kept = gap > 21 && gap <= 60 && LIFTS.some(l => l.g === lift.g && l.id !== id && history(ctx.workouts, l.id).some(x => between(x.d, ctx.today) <= 21))
+  if (gap > 21 && !kept) return { w: lift.unit === 'assist' ? w + 10 : fit(lift, w * .9, home), r: lo, why: `It has been ${gap} days. Come back a little lighter.` }
   if (home?.length && !home.includes(w)) { const g = fit(lift, w, home), max = Math.max(...did.map(s => e1rm(s.w, s.r))); return { w: g, r: Math.max(lo, Math.min(hi + 5, Math.floor(30 * (max / g - 1)) - 2)), why: `You used ${w} lb last time. This is the closest you have at home.` } }
   if (lift.unit === 'assist') return low >= hi ? { w: Math.max(0, w - 10), r: lo, why: 'You hit every rep, so take 10 lb of help away.' } : { w, r: Math.min(hi, low + 1), why: `Last time: ${reps.join(', ')}. Add a rep.` }
   if (WEIGHTED.has(lift.unit) && low < hi && stuck(h)) return { w: fit(lift, w * .85, home), r: hi, stuck: true, why: `No change in ${Math.round(between(h.at(-4).d, last.d) / 7)} weeks. Go lighter for more reps, then build back up past ${w} lb.` }
@@ -119,7 +123,8 @@ function fullSuggest(id, ctx) {
   const n = ctx.prefs?.nudge?.[id]
   if (n?.a === 'up' && n.d === last.d && low < lo && w > n.from) return { w: n.from, r: lo, why: `${w} lb was a bit much last time. Back to ${n.from} and build from there.` }
   const prev = h.at(-2)
-  if (low < lo && prev && Math.min(...work(prev.sets).map(s => s.r)) < lo && work(prev.sets)[0].w === w) return { w: fit(lift, w * .9, home), r: lo, why: 'Two tough sessions in a row here. Drop 10% and build back up.' }
+  if (low < lo && prev && Math.min(...work(prev.sets).map(s => s.r)) < lo && work(prev.sets)[0].w === w) return { w: Math.max(fit(lift, w * .9, home), ...(home ? [] : h.flatMap(x => x.sets.map(s => s.w)).filter(x => x < w && x >= w * .8))), r: lo, why: 'Two tough sessions in a row here. Drop a little and build back up.' }
+  if (easy) return { w, r: Math.max(lo, Math.min(hi, low + 1)), why: `Last time was a light day. Before that you did ${reps.join(', ')} at ${w} lb.` }
   return { w, r: Math.max(lo, Math.min(hi, low + 1)), why: `Last time: ${reps.join(', ')} at ${w} lb. Add a rep.` }
 }
 /** Lifts that are far behind or ahead of the rest. */
@@ -174,8 +179,8 @@ const FOLD = { Obliques: 'Core', Abductors: 'Glutes' }
 export const GOAL = Object.fromEntries(MUSCLES.map(m => [m, ['Traps', 'Forearms', 'Adductors', 'Lower Back', 'Front Delts', 'Core'].includes(m) ? 5 : ['Rear Delts', 'Calves', 'Glutes'].includes(m) ? 8 : 10]))
 export function volume(workouts, from, to) {
   const v = Object.fromEntries(MUSCLES.map(m => [m, 0]))
-  for (const w of workouts) if (w.d >= from && w.d <= to) for (const x of w.items) {
-    const n = x.sets.filter(s => s.ok).length, seen = new Set(); if (!n || !LIFT[x.lift]) continue
+  for (const w of workouts) if (w.d >= from && w.d <= to) for (const x of [...w.items, ...(w.also || []).filter(x => x.lift)]) {
+    const n = x.sets.filter(s => s.ok || w.also?.includes(x)).length, seen = new Set(); if (!n || !LIFT[x.lift]) continue
     LIFT[x.lift].m.forEach(([name, share], i) => { const m = FOLD[name] || name; if (m in v && !seen.has(m) && share >= .5) { seen.add(m); v[m] += n * (i ? .5 : 1) } })
   }
   return v
@@ -213,7 +218,7 @@ export function toPushPull(prefs) {
   }
   return out
 }
-const HURTS = {
+const HURTS = { hip: 'machine-hack-squat barbell-squat belt-squat pendulum-squat-v-squat smith-machine-squat front-squat kettlebell-goblet-squat dumbbell-goblet-squat walking-lunge dumbbell-bulgarian-split-squat front-foot-elevated-split-squat barbell-stiff-leg-deadlifts good-mornings deficit-dumbbell-romanian-deadlift trap-bar-deadlift machine-hip-abduction kettlebell-swing kettlebell-thruster',
   shoulder: 'barbell-bench-press barbell-incline-bench-press barbell-overhead-press bench-dips dumbbell-chest-fly pike-push-up',
   back: 'barbell-romanian-deadlift barbell-stiff-leg-deadlifts good-mornings trap-bar-deadlift deficit-dumbbell-romanian-deadlift kettlebell-romanian-deadlift kettlebell-swing barbell-bent-over-row pendlay-row barbell-squat front-squat kettlebell-gorilla-row',
   knee: 'sissy-squat walking-lunge front-squat barbell-squat dumbbell-bulgarian-split-squat front-foot-elevated-split-squat machine-leg-extension kettlebell-thruster',
@@ -503,4 +508,24 @@ export function compare(s, ctx) {
     return { workouts: between(from, to) >= 6 ? ws.length / weeks : null, strength: rates.length ? mean(rates) : null, lifts: rates.length, weight: wt.length ? mean(wt.map(x => x.w)) : null, kcal: f.length ? mean(f.map(x => x.kcal)) : null, p: f.length ? mean(f.map(x => x.p)) : null, steps: st.length ? mean(st.map(x => x.n)) : null }
   }
   return { before: part(addDays(s.start, -28), addDays(s.start, -1)), during: part(s.start, end), days: span, early: span < 21 }
+}
+
+/* ---------- looking back ---------- */
+const PAIN = [['shoulder', /shoulder/i], ['back', /\bback\b/i], ['knee', /knee/i], ['elbow', /elbow/i], ['hip', /\bhips?\b/i]], ACHE = /sore|pain|hurt|both(er|ering|ered)|ach(e|es|ing|y)|tight|tweak|strain|pull(ed)|injur|flar/i
+/** What the last eight weeks say: how much, what is moving, what isn't, and what gets too little. Null until there are four workouts. */
+export function report(ctx) {
+  const ws = ctx.workouts.filter(w => w.done && between(w.d, ctx.today) <= 56 && w.d <= ctx.today).sort(byDate); if (ws.length < 4) return null
+  const end = ws.at(-1).d, span = Math.max(7, between(ws[0].d, end)), weeks = Math.min(4, Math.max(1, span / 7)), v = volume(ws, addDays(end, 1 - Math.round(weeks * 7)), end), per = m => v[m] / weeks
+  const c = { ...ctx, place: 'gym', feel: '' }, plans = ctx.profile.gymDays >= 3 ? GYM : ['A', 'B'], next = volume(plans.map(k => pretend(base(k, c), ctx.today)), ctx.today, ctx.today), share = (ctx.profile.gymDays || 2) / plans.length
+  const part = (name, ms) => { const has = ms.map(per), goal = ms.map(m => GOAL[m]), sum = a => a.reduce((x, y) => x + y, 0); return { name, ms: ms.map((m, i) => ({ m, now: Math.round(has[i]), plan: Math.round(next[m] * share) })), pct: sum(has) / sum(goal) } }
+  const low = [part('Legs', ['Quads', 'Hamstrings', 'Glutes']), part('Chest', ['Chest']), part('Back', ['Lats', 'Upper Back']), part('Shoulders', ['Side Delts', 'Rear Delts']), part('Arms', ['Biceps', 'Triceps'])].sort((a, b) => a.pct - b.pct)
+  const up = [], flat = []
+  for (const l of LIFTS) {
+    const h = history(ws, l.id); if (h.length < 2) continue
+    const score = x => WEIGHTED.has(l.unit) ? best(x.sets) + x.sets.reduce((t, s) => t + s.r, 0) / 1e3 : l.unit === 'bw' ? x.sets.reduce((t, s) => t + s.r, 0) / x.sets.length : 0, a = h[0], b = lightDay(h) ? h.at(-2) : h.at(-1), gain = score(b) / score(a) - 1; if (!score(a)) continue
+    const row = { lift: l.id, from: a.sets, to: b.sets, n: h.length, gain }
+    if (gain > .02) up.push(row); else if (h.length >= 3 && between(a.d, b.d) >= 14 && WEIGHTED.has(l.unit)) flat.push({ ...row, next: suggest(l.id, c) })
+  }
+  const ache = ws.filter(w => w.note && ACHE.test(w.note) && between(w.d, ctx.today) <= 21).reverse().flatMap(w => PAIN.filter(([k, re]) => re.test(w.note) && !(ctx.profile.hurts || []).includes(k) && !ctx.prefs.fine?.[k + w.d]).map(([k]) => ({ part: k, d: w.d, note: w.note })))[0] || null
+  return { n: ws.length, from: ws[0].d, to: end, week: Math.round(ws.length / (span / 7) * 2) / 2, most: low.at(-1), low: low.filter(x => x.pct < .5).slice(0, 2), up: up.sort((a, b) => b.gain - a.gain).slice(0, 4), flat: flat.sort((a, b) => (LIFT[b.lift].r || 0) - (LIFT[a.lift].r || 0)).slice(0, 3), blank: ws.flatMap(w => w.also || []).filter(x => x.lift && x.sets.length).length, ache }
 }
