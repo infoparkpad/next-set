@@ -109,6 +109,8 @@ function fullSuggest(id, ctx) {
   }
   const did = lift.unit === 'bw' ? last.sets : work(last.sets), w = did[0].w, reps = did.map(s => s.r), low = Math.min(...reps), gap = between(last.d, ctx.today), left = did.at(-1).left
   if (lift.unit === 'bw') return { w: 0, r: low >= hi ? low + 1 : low + 1, why: low >= hi ? 'You passed the top of the range. Slow the way down or move to a harder version.' : `You got ${reps.join(', ')} last time. Beat your lowest set by one.` }
+  const healed = Object.entries(ctx.prefs?.back || {}).find(([k, d]) => last.d <= d && between(d, ctx.today) <= 28 && HURTS[k]?.split(' ').includes(id))
+  if (healed && WEIGHTED.has(lift.unit)) return { w: fit(lift, w * .9, home), r: lo, why: `First time back since your ${bodyPart(healed[0])} hurt. Start a little lighter.` }
   // A close cousin done lately, like a close grip pulldown, means the muscle never had time off.
   const kept = gap > 21 && gap <= 60 && LIFTS.some(l => l.g === lift.g && l.id !== id && history(ctx.workouts, l.id).some(x => between(x.d, ctx.today) <= 21))
   if (gap > 21 && !kept) return { w: lift.unit === 'assist' ? w + 10 : fit(lift, w * .9, home), r: lo, why: `It has been ${gap} days. Come back a little lighter.` }
@@ -218,7 +220,7 @@ export function toPushPull(prefs) {
   }
   return out
 }
-const HURTS = { hip: 'machine-hack-squat barbell-squat belt-squat pendulum-squat-v-squat smith-machine-squat front-squat kettlebell-goblet-squat dumbbell-goblet-squat walking-lunge dumbbell-bulgarian-split-squat front-foot-elevated-split-squat barbell-stiff-leg-deadlifts good-mornings deficit-dumbbell-romanian-deadlift trap-bar-deadlift machine-hip-abduction kettlebell-swing kettlebell-thruster',
+const HURTS = { hip: 'barbell-romanian-deadlift kettlebell-romanian-deadlift machine-hack-squat barbell-squat belt-squat pendulum-squat-v-squat smith-machine-squat front-squat kettlebell-goblet-squat dumbbell-goblet-squat walking-lunge dumbbell-bulgarian-split-squat front-foot-elevated-split-squat barbell-stiff-leg-deadlifts good-mornings deficit-dumbbell-romanian-deadlift trap-bar-deadlift machine-hip-abduction kettlebell-swing kettlebell-thruster',
   shoulder: 'barbell-bench-press barbell-incline-bench-press barbell-overhead-press bench-dips dumbbell-chest-fly pike-push-up',
   back: 'barbell-romanian-deadlift barbell-stiff-leg-deadlifts good-mornings trap-bar-deadlift deficit-dumbbell-romanian-deadlift kettlebell-romanian-deadlift kettlebell-swing barbell-bent-over-row pendlay-row barbell-squat front-squat kettlebell-gorilla-row',
   knee: 'sissy-squat walking-lunge front-squat barbell-squat dumbbell-bulgarian-split-squat front-foot-elevated-split-squat machine-leg-extension kettlebell-thruster',
@@ -509,6 +511,10 @@ export function compare(s, ctx) {
   }
   return { before: part(addDays(s.start, -28), addDays(s.start, -1)), during: part(s.start, end), days: span, early: span < 21 }
 }
+
+export const bodyPart = k => k === 'back' ? 'lower back' : k
+/** A sore spot the person said to work around, due to be asked about again: once a day, before the next workout. */
+export const askAgain = ctx => { const [k, a] = Object.entries(ctx.prefs.ache || {}).find(([k, a]) => a.d < ctx.today && (ctx.profile.hurts || []).includes(k)) || []; return k ? { part: k, long: between(a.since, ctx.today) >= 14 } : null }
 
 /* ---------- looking back ---------- */
 const PAIN = [['shoulder', /shoulder/i], ['back', /\bback\b/i], ['knee', /knee/i], ['elbow', /elbow/i], ['hip', /\bhips?\b/i]], ACHE = /sore|pain|hurt|both(er|ering|ered)|ach(e|es|ing|y)|tight|tweak|strain|pull(ed)|injur|flar/i
