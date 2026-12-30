@@ -101,7 +101,7 @@ function vToday() {
   const check = ck.empty ? '' : `<h2>${late ? 'How today went' : 'How yesterday went'}</h2><div class="card"><h3 class="plan" style="margin-bottom:8px">${ck.head}</h3><ul>${[...ck.good, ...ck.bad].map(x => `<li>${x}</li>`).join('')}</ul>${ck.next.length ? `<h3>${late ? 'Tomorrow' : 'Do this today'}</h3><ul>${ck.next.map(x => `<li>${late ? x : x.replace(/ tomorrow/g, ' today')}</li>`).join('')}</ul>` : ''}${ck.avg ? `<small>Last 7 days: ${n0(ck.avg.kcal)} calories and ${ck.avg.p} g protein a day. ${ck.weekOk ? 'The week is on track, and that matters more than one day.' : ''}</small>` : ''}</div>`
   return `<div class="top"><h1>${new Date().toLocaleDateString(undefined, { weekday: 'long' })}</h1><button class="ico" data-a="settings" aria-label="Settings">${I.gear}</button></div>
   ${S.status.error ? `<p class="warn">${esc(S.status.error)}</p>` : ''}
-  ${localStorage.confirm && !S.status.user ? '<div class="card"><h3>Your backup isn\'t on yet</h3><p>Tap the link in the email from Supabase, then sign in.</p><button class="go wide" data-a="mailsheet">Finish</button></div>' : ''}
+  ${localStorage.confirm && !S.status.user ? '<div class="card"><h3>Your backup isn\'t on yet</h3><p>Tap the link in the confirmation email, then sign in.</p><button class="go wide" data-a="mailsheet">Finish</button></div>' : ''}
   ${late ? check : ''}
   ${trainCard(c)}
   ${gearAsk(p) ? '<div class="card"><h3>Which weights do you have at home?</h3><p>I never asked which kettlebells, dumbbells or bar you own. Tell me once and your home workouts will use the right ones.</p><button class="go wide" data-a="gear">Add them</button></div>' : ''}
@@ -424,7 +424,7 @@ const PASTE = 'Read the workouts in these screenshots. Reply with only the text,
 function importSheet(note) {
   ui.copy = { ask: PASTE }
   const ai = !!aiKey(), left = ui.imp?.length
-  open(`<h2>Add past workouts</h2><p>Next Set uses them to set your weights, spot what has stalled or gets too little work, and adjust your plan. Screenshots, chats, typed notes and notebook photos all work.</p>${note ? `<p role="alert"><b>${note}</b></p>` : ''}${left ? `<button class="wide" data-a="impback" style="margin-bottom:10px">Go back to the ${left === 1 ? 'workout' : left + ' workouts'} you didn't save</button>` : ''}
+  open(`<h2>Add past workouts</h2><p>Clean Plates uses them to set your weights, spot what has stalled or gets too little work, and adjust your plan. Screenshots, chats, typed notes and notebook photos all work.</p>${note ? `<p role="alert"><b>${note}</b></p>` : ''}${left ? `<button class="wide" data-a="impback" style="margin-bottom:10px">Go back to the ${left === 1 ? 'workout' : left + ' workouts'} you didn't save</button>` : ''}
   <label class="pick">Choose pictures<input type="file" id="pics" accept="image/*" multiple></label><p class="mute">${ai ? "Google's AI reads them, the same as your food photos. Up to 20 at a time." : 'Without the photo AI, pictures are read on your phone. That works for common workout apps, but it misses things in other layouts.'}</p>${ai ? '' : '<button class="wide" data-a="keyimport">Turn on the photo AI, it\'s free</button>'}
   <h3 style="margin-top:22px">Or paste it</h3><textarea id="ptext" rows="4" aria-label="Paste workouts" placeholder="Dec 20&#10;Bench press: 135x8, 135x8&#10;Lat pulldown: 120x10"></textarea><div class="two" style="margin-top:10px"><button data-a="readtext">Read it</button><label class="pick plain">Choose a file<input type="file" id="pfile" accept=".csv,.txt,text/csv,text/plain"></label></div><p class="mute">Strong and Hevy can export all of your history as a file. That's the quickest way to bring in a lot.</p>
   ${ai ? '' : `<details><summary>Handwriting, or a picture it can't read</summary><p>Send the picture to Claude with this message, then paste the reply above.</p><code>${PASTE}</code><button class="wide" data-a="copytext:ask">Copy message</button></details>`}`)
@@ -441,7 +441,7 @@ async function readHere() {
 }
 async function readAI() {
   const { files = [], text } = ui.impSrc, ctl = new AbortController(), t0 = Date.now(); let shut = false, awake = null, part = '', found = []
-  open('<h2>Reading your workouts</h2><p id="imsg" role="status">Opening it…</p><p class="mute">Usually under a minute. Keep Next Set open.</p>', () => { shut = true; ctl.abort() }); navigator.wakeLock?.request('screen').then(w => { awake = w; if (shut) w.release() }, () => {})
+  open('<h2>Reading your workouts</h2><p id="imsg" role="status">Opening it…</p><p class="mute">Usually under a minute. Keep Clean Plates open.</p>', () => { shut = true; ctl.abort() }); navigator.wakeLock?.request('screen').then(w => { awake = w; if (shut) w.release() }, () => {})
   const tick = setInterval(() => { const m = $('#imsg'); if (m) m.textContent = `Reading${part}, ${Math.round((Date.now() - t0) / 1000)} s` }, 500)
   let err = null
   try {
@@ -466,7 +466,7 @@ function impNote(i) {
   return ''
 }
 const counts = i => !!i.lift && i.sets.some(s => s.w != null || E.LIFT[i.lift].unit === 'bw')
-const liftPick = (id, attr) => `<select ${attr}><option value="">Not in Next Set, just keep the name</option>${LIFTS.map(l => [l.id, l.name]).sort((a, b) => a[1] < b[1] ? -1 : 1).map(([v, t]) => `<option value="${v}"${v === id ? ' selected' : ''}>${t}</option>`).join('')}</select>`
+const liftPick = (id, attr) => `<select ${attr}><option value="">Not in Clean Plates, just keep the name</option>${LIFTS.map(l => [l.id, l.name]).sort((a, b) => a[1] < b[1] ? -1 : 1).map(([v, t]) => `<option value="${v}"${v === id ? ' selected' : ''}>${t}</option>`).join('')}</select>`
 function review(ws) {
   if (!ws.length) { ui.imp = null; return importSheet('No workouts found in that. Pick a picture that shows the lifts with their sets, or paste it below.') }
   ui.imp = ws.map(w => ({ ...w, ask: !w.d || w.guess, d: w.d || TODAY() })).sort((a, b) => a.d < b.d ? 1 : -1); reviewSheet()
@@ -474,10 +474,10 @@ function review(ws) {
 function reviewSheet() {
   const ws = ui.imp, all = ws.flatMap(w => w.items), days = ws.filter(w => !w.ask).map(w => w.d).sort(), n = all.filter(impNote).length + ws.filter(w => w.ask).length, odd = [...new Map(all.filter(i => !i.lift).map(i => [i.name.toLowerCase(), i])).values()], some = all.some(i => i.lift && !counts(i))
   const day = (w, a) => `<div class="imp"><div class="meal"><h3>${w.ask ? 'No date' : dayName(w.d)}</h3><button class="link" data-a="impedit:${a}" aria-label="Change ${w.ask ? 'this workout' : dayName(w.d)}">Change</button></div>${w.name ? `<p class="mute">${esc(w.name)}</p>` : ''}${w.ask ? `<label class="bad">What day was this?<input type="date" data-day="${a}" value="${w.d}" max="${TODAY()}"></label>` : ''}<ul class="lifts">${w.items.map((i, b) => { const t = impNote(i); return `<li><span><b>${esc(i.lift ? E.LIFT[i.lift].name : i.name)}</b><span class="num">${esc(R.saySets(i.sets) || 'No sets written')}</span></span>${t ? `<div class="fix"><small class="bad">${esc(t)}</small>${i.said ? `<small>It says: ${esc(i.said)}</small>` : ''}<div class="two"><button data-a="impok:${a}.${b}">It's right</button><button data-a="impedit:${a}.${b}">Fix it</button></div></div>` : ''}</li>` }).join('')}</ul>${w.note ? `<p class="mute">Note: ${esc(w.note)}</p>` : ''}</div>`
-  open(`<h2>Does this look right?</h2><p>Found ${ws.length === 1 ? '1 workout' : `${ws.length} workouts`}${days.length > 1 && days[0] !== days.at(-1) ? `, ${dayName(days[0])} to ${dayName(days.at(-1))}` : ''}.${n ? ` <b class="bad">${n} ${n === 1 ? 'thing needs' : 'things need'} a look.</b>` : ' Next Set learns from these, so look them over.'}</p>
+  open(`<h2>Does this look right?</h2><p>Found ${ws.length === 1 ? '1 workout' : `${ws.length} workouts`}${days.length > 1 && days[0] !== days.at(-1) ? `, ${dayName(days[0])} to ${dayName(days.at(-1))}` : ''}.${n ? ` <b class="bad">${n} ${n === 1 ? 'thing needs' : 'things need'} a look.</b>` : ' Clean Plates learns from these, so look them over.'}</p>
   ${ws.length > 1 && ws.some((w, a) => a > 0 && (w.ask || w.items.some(impNote))) ? '<button class="link" data-a="impnext">Go to the first one</button>' : ''}
   ${ws.slice(0, ui.impAll ? 999 : 12).map(day).join('')}${ws.length > 12 && !ui.impAll ? `<button class="wide" data-a="impall">Show the other ${ws.length - 12}</button>` : ''}
-  ${odd.length ? `<details class="odd"${ui.oddOpen ? ' open' : ''}><summary>${odd.length} ${odd.length === 1 ? 'lift' : 'lifts'} Next Set doesn't have</summary><p class="mute">These stay in your history by name. If one is really a lift from the list, pick it and it counts toward your next weights.</p>${odd.map((i, k) => `<label>${esc(i.name)}${liftPick('', `data-odd="${k}"`)}</label>`).join('')}</details>` : ''}
+  ${odd.length ? `<details class="odd"${ui.oddOpen ? ' open' : ''}><summary>${odd.length} ${odd.length === 1 ? 'lift' : 'lifts'} Clean Plates doesn't have</summary><p class="mute">These stay in your history by name. If one is really a lift from the list, pick it and it counts toward your next weights.</p>${odd.map((i, k) => `<label>${esc(i.name)}${liftPick('', `data-odd="${k}"`)}</label>`).join('')}</details>` : ''}
   ${some ? '<p class="mute">Lifts with no weight written are saved to your history, but they don\'t change your next weights.</p>' : ''}
   <div class="stick"><button class="go wide" data-a="impsave">Use ${ws.length === 1 ? 'this workout' : `these ${ws.length} workouts`}</button></div><button class="link" data-a="import">Start over</button>`, () => { ui.oddOpen = 0 }); ui.odd = odd.map(i => i.name.toLowerCase())
 }
@@ -556,7 +556,7 @@ function maybeWater() {
 function waterSheet(note = '') {
   const b = prefs().bottle, list = drank().reverse()
   open(`<h2>Water</h2><form data-f="water"><h3>Your bottle</h3>${field('What do you call it?', 'name', b?.name || 'My water bottle', 'maxlength="30"')}<div class="wt">${field('How much it holds', 'size', b ? oz(b.oz) : '', 'inputmode="decimal" placeholder="24"', 'Often printed on the bottom.')}<label>&nbsp;<select name="unit" aria-label="Unit"><option value="1">oz</option><option value="ml">ml</option></select></label></div>
-  <h3>Reminders</h3><p class="mute">When Next Set is open, it asks if you drank more. It can't pop up while it's closed.</p>${chips('every', [['1', 'Every hour'], ['2', '2 hours'], ['3', '3 hours'], ['0', 'Off']], String(waterEvery()))}
+  <h3>Reminders</h3><p class="mute">When Clean Plates is open, it asks if you drank more. It can't pop up while it's closed.</p>${chips('every', [['1', 'Every hour'], ['2', '2 hours'], ['3', '3 hours'], ['0', 'Off']], String(waterEvery()))}
   ${field('Daily goal (oz)', 'goal', waterGoal(), 'inputmode="numeric"', "A general guide is about 104 oz of drinks a day for men and 72 for women. It isn't a must. Coffee, milk and other drinks count. Drink more when it's hot or you sweat a lot.")}<p id="watermsg" class="warn" role="alert">${note}</p><button class="go wide">Save</button></form>
   ${list.length ? `<h3 style="margin-top:24px">Today</h3>${list.map(w => `<div class="again"><span><b>${oz(w.oz)} oz</b><small>${new Date(w.t).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}</small></span><span></span><button data-a="undrink:${w.id}">Delete</button></div>`).join('')}` : ''}`)
 }
@@ -619,7 +619,7 @@ function settings() {
 const account = (msg = '') => open(`<h2>Back up your data</h2><p>${msg || 'Your workouts, food and weight get saved to your account, so a lost phone is no problem.'}</p><form data-f="account">${field('Email', 'email', localStorage.confirm || '', 'type="email" required autocomplete="email"')}${field('Password', 'pass', '', 'type="password" required minlength="10" autocomplete="current-password"', 'At least 10 characters')}<p id="amsg" class="warn" role="alert"></p>${localStorage.confirm ? '<button class="go wide" value="in">Sign in</button><button class="wide" value="up" style="margin-top:10px">Make account</button>' : '<button class="go wide" value="up">Make account</button><button class="wide" value="in" style="margin-top:10px">I already have one. Sign in</button>'}</form>`)
 // After signing up. The password stays in memory only, so coming back from the email can finish the job without typing it again.
 function mailSheet() {
-  open(`<h2 style="font-size:34px">Now check your email</h2><p>We sent a link to <b>${esc(localStorage.confirm || '')}</b>. Your account isn't ready until you tap it.</p><ol><li>Open your email and look for one from <b>Supabase</b>. That's the company that stores your backup, so it won't say Next Set.</li><li>Tap the link in it. If the page won't open, that's OK. It still worked.</li><li>Come back here.</li></ol><p id="mmsg" class="warn" role="alert"></p><button class="go wide" data-a="tapped">I tapped the link</button><button class="wide" data-a="mailagain" style="margin-top:10px">Send it again</button><p class="mute" style="margin-top:12px">Not there? Check spam. It can take a few minutes.</p>`)
+  open(`<h2 style="font-size:34px">Now check your email</h2><p>We sent a link to <b>${esc(localStorage.confirm || '')}</b>. Your account isn't ready until you tap it.</p><ol><li>Open your email and look for one about confirming your account. It comes from <b>Clean Plates</b> or <b>Supabase</b>, the company that stores your backup.</li><li>Tap the link in it. If the page won't open, that's OK. It still worked.</li><li>Come back here.</li></ol><p id="mmsg" class="warn" role="alert"></p><button class="go wide" data-a="tapped">I tapped the link</button><button class="wide" data-a="mailagain" style="margin-top:10px">Send it again</button><p class="mute" style="margin-top:12px">Not there? Check spam. It can take a few minutes.</p>`)
 }
 async function signedIn() {
   ui.cred = null; delete localStorage.confirm; await S.sync(); if (profile()) ui.draft = null; toast('Backup is on')
@@ -628,7 +628,7 @@ async function signedIn() {
 }
 async function tapped(quiet) {
   const m = $('#mmsg'); if (!ui.cred) return quiet ? 0 : account('Sign in with the email and password you just made.'); if (ui.trying) return; ui.trying = 1; if (!quiet && m) m.textContent = 'One moment…'
-  try { const { error } = await S.sb.auth.signInWithPassword(ui.cred); if (!error) return await signedIn(); if (!quiet && m?.isConnected) m.textContent = /not confirmed/i.test(error.message) ? "It hasn't gone through yet. Find the email from Supabase and tap the link in it first." : error.message } finally { ui.trying = 0 }
+  try { const { error } = await S.sb.auth.signInWithPassword(ui.cred); if (!error) return await signedIn(); if (!quiet && m?.isConnected) m.textContent = /not confirmed/i.test(error.message) ? "It hasn't gone through yet. Find the confirmation email and tap the link in it first." : error.message } finally { ui.trying = 0 }
 }
 document.addEventListener('visibilitychange', () => { if (!document.hidden && ui.cred && $('#mmsg')) tapped(true) })
 async function stepSetup() {
@@ -751,9 +751,9 @@ const A = {
     setProfile({ proGoal: g === T.sug ? null : g, ...(k !== T.kcal ? { kcalAdj: k - T.auto, kcalAdjDay: TODAY() } : {}) }); sheet.close(); render(); toast('Goals saved')
   },
   requiz: () => { ui.draft = { ...profile() }; ui.q = 0; sheet.close(); render(false) }, qback: () => { if (ui.q) { ui.q--; render(false) } else if (profile()) { ui.draft = null; render(false) } else account() },
-  account: () => account(), tapped: () => tapped(), mailsheet: () => ui.cred ? mailSheet() : account('Tapped the link in the email from Supabase? Sign in here and your backup turns on.'),
-  mailagain: async () => { const m = $('#mmsg'); m.textContent = 'Sending…'; const { error } = await S.sb.auth.resend({ type: 'signup', email: localStorage.confirm, options: { emailRedirectTo: location.origin + location.pathname } }); if (m.isConnected) m.textContent = error ? 'It could not send right now. Wait an hour, then try again.' : 'Sent. Look for the newest email from Supabase.' }, signout: async () => { await S.sb.auth.signOut(); sheet.close(); toast('Signed out. Your data is still on this phone.') },
-  export: () => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify(S.dump(), null, 1)], { type: 'application/json' })); a.download = `next-set-${TODAY()}.json`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000) },
+  account: () => account(), tapped: () => tapped(), mailsheet: () => ui.cred ? mailSheet() : account('Tapped the link in the confirmation email? Sign in here and your backup turns on.'),
+  mailagain: async () => { const m = $('#mmsg'); m.textContent = 'Sending…'; const { error } = await S.sb.auth.resend({ type: 'signup', email: localStorage.confirm, options: { emailRedirectTo: location.origin + location.pathname } }); if (m.isConnected) m.textContent = error ? 'It could not send right now. Wait an hour, then try again.' : 'Sent. Look for the newest email.' }, signout: async () => { await S.sb.auth.signOut(); sheet.close(); toast('Signed out. Your data is still on this phone.') },
+  export: () => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify(S.dump(), null, 1)], { type: 'application/json' })); a.download = `clean-plates-${TODAY()}.json`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000) },
 }
 document.addEventListener('click', e => {
   const c = e.target.closest('[data-chips] button'); if (c) { const box = c.parentNode; if ('many' in box.dataset) c.setAttribute('aria-pressed', c.getAttribute('aria-pressed') !== 'true'); else box.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', b === c)); return }

@@ -1,4 +1,4 @@
-# Next Set
+# Clean Plates
 Lifting, food, water and steps in one place. Static app, no server code. Data lives on the phone and, with an account, in Supabase.
 
 - `src/engine.js` picks lifts, weights, targets and check-ins. `src/lifts.txt` is the lift list. `src/foods.js` holds foods and ideas.

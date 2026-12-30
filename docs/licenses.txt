@@ -1,4 +1,4 @@
-Next Set uses these MIT-licensed works.
+Clean Plates uses these MIT-licensed works.
 
 talktofit-3d-exercises
 MIT License

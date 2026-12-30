@@ -51,7 +51,7 @@ for x in rigs:
 for x in gear:
     for e in ('.bin', '.json'): shutil.copy(D + 'equipment/' + x + e, O + 'equipment/')
 for s in ('male', 'female'): shutil.copy(f'{D}skins/{s}.jpg', O + 'skins/')
-open(site + '/licenses.txt', 'w').write('Next Set uses these MIT-licensed works.\n\ntalktofit-3d-exercises\n' + open(repo + '/LICENSE').read() + '\n\ngym3d\n' + open(D + 'equipment/gym3d-LICENSE.txt').read())
+open(site + '/licenses.txt', 'w').write('Clean Plates uses these MIT-licensed works.\n\ntalktofit-3d-exercises\n' + open(repo + '/LICENSE').read() + '\n\ngym3d\n' + open(D + 'equipment/gym3d-LICENSE.txt').read())
 out = []
 for i, name, g, eq, unit, ratio, reps, coach, why in rows:
     lo, hi = map(int, reps.split('-')); c = cat[i]
