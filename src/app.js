@@ -92,6 +92,7 @@ function vToday() {
   const check = ck.empty ? '' : `<h2>${late ? 'How today went' : 'How yesterday went'}</h2><div class="card"><h3 class="plan" style="margin-bottom:8px">${ck.head}</h3><ul>${[...ck.good, ...ck.bad].map(x => `<li>${x}</li>`).join('')}</ul>${ck.next.length ? `<h3>${late ? 'Tomorrow' : 'Do this today'}</h3><ul>${ck.next.map(x => `<li>${late ? x : x.replace(/ tomorrow/g, ' today')}</li>`).join('')}</ul>` : ''}${ck.avg ? `<small>Last 7 days: ${n0(ck.avg.kcal)} calories and ${ck.avg.p} g protein a day. ${ck.weekOk ? 'The week is on track, and that matters more than one day.' : ''}</small>` : ''}</div>`
   return `<div class="top"><h1>${new Date().toLocaleDateString(undefined, { weekday: 'long' })}</h1><button class="ico" data-a="settings" aria-label="Settings">${I.gear}</button></div>
   ${S.status.error ? `<p class="warn">${esc(S.status.error)}</p>` : ''}
+  ${localStorage.confirm && !S.status.user ? '<div class="card"><h3>Your backup isn\'t on yet</h3><p>Tap the link in the email from Supabase, then sign in.</p><button class="go wide" data-a="mailsheet">Finish</button></div>' : ''}
   ${late ? check : ''}
   ${trainCard(c)}
   ${gearAsk(p) ? '<div class="card"><h3>Which weights do you have at home?</h3><p>I never asked which kettlebells, dumbbells or bar you own. Tell me once and your home workouts will use the right ones.</p><button class="go wide" data-a="gear">Add them</button></div>' : ''}
@@ -500,7 +501,21 @@ function settings() {
   <h2 style="margin-top:28px">Steps from your iPhone</h2>${u ? '<p>Your iPhone can send your steps here on its own. You set it up once.</p><button class="wide" data-a="stepsetup">Set it up</button>' : '<p>Your iPhone can send your steps here on its own. You need a free backup account first.</p><button class="wide" data-a="stepsetup">Set it up</button>'}
   <h2 style="margin-top:28px">Help</h2><button class="wide" data-a="tour">How this app works</button><h2 style="margin-top:28px">Your data</h2><button class="wide" data-a="export">Download a copy</button><p style="margin-top:20px"><small>General fitness information, not medical advice. 3D exercises by talktofit-3d-exercises and gym3d. <a href="licenses.txt" style="color:var(--act)">Licenses</a>. Food data from Open Food Facts.</small></p>`)
 }
-const account = (msg = '') => open(`<h2>Backup account</h2>${msg ? `<p>${msg}</p>` : ''}<form data-f="account">${field('Email', 'email', '', 'type="email" required autocomplete="email"')}${field('Password', 'pass', '', 'type="password" required minlength="10" autocomplete="current-password"', 'At least 10 characters')}<p id="amsg" class="warn" role="alert"></p><div class="two"><button class="go" value="in">Sign in</button><button value="up">Make account</button></div></form>`)
+const account = (msg = '') => open(`<h2>Back up your data</h2><p>${msg || 'Your workouts, food and weight get saved to your account, so a lost phone is no problem.'}</p><form data-f="account">${field('Email', 'email', localStorage.confirm || '', 'type="email" required autocomplete="email"')}${field('Password', 'pass', '', 'type="password" required minlength="10" autocomplete="current-password"', 'At least 10 characters')}<p id="amsg" class="warn" role="alert"></p>${localStorage.confirm ? '<button class="go wide" value="in">Sign in</button><button class="wide" value="up" style="margin-top:10px">Make account</button>' : '<button class="go wide" value="up">Make account</button><button class="wide" value="in" style="margin-top:10px">I already have one. Sign in</button>'}</form>`)
+// After signing up. The password stays in memory only, so coming back from the email can finish the job without typing it again.
+function mailSheet() {
+  open(`<h2 style="font-size:34px">Now check your email</h2><p>We sent a link to <b>${esc(localStorage.confirm || '')}</b>. Your account isn't ready until you tap it.</p><ol><li>Open your email and look for one from <b>Supabase</b>. That's the company that stores your backup, so it won't say Next Set.</li><li>Tap the link in it. If the page won't open, that's OK. It still worked.</li><li>Come back here.</li></ol><p id="mmsg" class="warn" role="alert"></p><button class="go wide" data-a="tapped">I tapped the link</button><button class="wide" data-a="mailagain" style="margin-top:10px">Send it again</button><p class="mute" style="margin-top:12px">Not there? Check spam. It can take a few minutes.</p>`)
+}
+async function signedIn() {
+  ui.cred = null; delete localStorage.confirm; await S.sync(); if (profile()) ui.draft = null; toast('Backup is on')
+  if (localStorage.wantSteps && profile()) { render(); return stepSetup() }
+  sheet.close(); render()
+}
+async function tapped(quiet) {
+  const m = $('#mmsg'); if (!ui.cred) return quiet ? 0 : account('Sign in with the email and password you just made.'); if (ui.trying) return; ui.trying = 1; if (!quiet && m) m.textContent = 'One moment…'
+  try { const { error } = await S.sb.auth.signInWithPassword(ui.cred); if (!error) return await signedIn(); if (!quiet && m?.isConnected) m.textContent = /not confirmed/i.test(error.message) ? "It hasn't gone through yet. Find the email from Supabase and tap the link in it first." : error.message } finally { ui.trying = 0 }
+}
+document.addEventListener('visibilitychange', () => { if (!document.hidden && ui.cred && $('#mmsg')) tapped(true) })
 async function stepSetup() {
   if (!S.status.user) { localStorage.wantSteps = 1; return account('Your steps reach the app through a free backup account. Sign in or make one, and the steps setup opens next.') }
   delete localStorage.wantSteps
@@ -608,7 +623,8 @@ const A = {
     setProfile({ proGoal: g === T.sug ? null : g, ...(k !== T.kcal ? { kcalAdj: k - T.auto, kcalAdjDay: TODAY() } : {}) }); sheet.close(); render(); toast('Goals saved')
   },
   requiz: () => { ui.draft = { ...profile() }; ui.q = 0; sheet.close(); render(false) }, qback: () => { if (ui.q) { ui.q--; render(false) } else if (profile()) { ui.draft = null; render(false) } else account() },
-  account: () => account(), signout: async () => { await S.sb.auth.signOut(); sheet.close(); toast('Signed out. Your data is still on this phone.') },
+  account: () => account(), tapped: () => tapped(), mailsheet: () => ui.cred ? mailSheet() : account('Tapped the link in the email from Supabase? Sign in here and your backup turns on.'),
+  mailagain: async () => { const m = $('#mmsg'); m.textContent = 'Sending…'; const { error } = await S.sb.auth.resend({ type: 'signup', email: localStorage.confirm, options: { emailRedirectTo: location.origin + location.pathname } }); if (m.isConnected) m.textContent = error ? 'It could not send right now. Wait an hour, then try again.' : 'Sent. Look for the newest email from Supabase.' }, signout: async () => { await S.sb.auth.signOut(); sheet.close(); toast('Signed out. Your data is still on this phone.') },
   export: () => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify(S.dump(), null, 1)], { type: 'application/json' })); a.download = `next-set-${TODAY()}.json`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000) },
 }
 document.addEventListener('click', e => {
@@ -642,10 +658,9 @@ document.addEventListener('submit', async e => {
   if (k === 'account') {
     const up = e.submitter?.value === 'up', msg = $('#amsg'), cred = { email: v('email'), password: f.elements.pass.value }; msg.textContent = 'One moment…'
     const { data, error } = up ? await S.sb.auth.signUp({ ...cred, options: { emailRedirectTo: location.origin + location.pathname } }) : await S.sb.auth.signInWithPassword(cred)
-    if (error) return void (msg.textContent = /not confirmed/i.test(error.message) ? 'Open the link in the email we sent first, then sign in.' : /invalid login/i.test(error.message) ? 'That email and password do not match.' : error.message)
-    if (up && !data.session) return account('Check your email and tap the link in it. If the page it opens shows an error, that is fine. Come back here and sign in.')
-    await S.sync(); if (profile()) ui.draft = null; toast('Backup is on')
-    if (localStorage.wantSteps && profile()) { render(); return stepSetup() }
+    if (error && /not confirmed/i.test(error.message) || up && !error && !data.session) { ui.cred = cred; localStorage.confirm = cred.email; return mailSheet() }
+    if (error) return void (msg.textContent = /invalid login/i.test(error.message) ? 'That email and password do not match.' : /rate limit/i.test(error.message) ? 'Too many emails went out just now. Wait an hour, then try again.' : error.message)
+    return signedIn()
   }
   sheet.close(); render()
 })
