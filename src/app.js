@@ -290,14 +290,14 @@ async function look(code) {
 }
 /* Food photos. The guess comes from Google's AI on the person's own free key, kept only on this phone. */
 const PICK = { cont: ['Container', ['Dinner plate, about 10.5 in', 'Small plate, about 8 in', 'Bowl, about 2 cups', 'Large bowl, about 4 cups', 'Lunch container, about 3 cups', 'Small container, about 1.5 cups', 'Takeout box, about 9 in', 'Cup or shaker, about 16 oz']], full: ['How full', ['One quarter', 'Half', 'Three quarters', 'Full to the top', 'Heaped']], oil: ['Oil, butter, sauce', ['None', 'A little, about 1 tsp', 'Normal, about 1 tbsp', 'A lot, 2 tbsp or more']], from: ['Made where', ['Home', 'Eating out', 'Costco', 'Packaged']] }
-const aiKey = () => { try { return localStorage.getItem('gemini-key') || '' } catch { return '' } }
+const aiKey = () => S.photoKey(), keptWhere = () => S.status.user ? 'Your key is saved in your private account, so you only do this once.' : 'Your key is saved on this phone. Make a backup account and it follows you to a new one.'
 const newSnap = () => ({ pics: [], v: {}, ans: {}, res: null, msg: '' }), snap = () => ui.snap ||= newSnap()
 const keepSnap = () => { const f = sheet.querySelector('form[data-f=snap]'); if (f) for (const e of f.elements) if (e.name) snap().v[e.name] = e.value }
 function keySheet(msg = '') {
   const imp = ui.keyFor === 'import'
   open(`<h2>${imp ? 'Turn on the photo AI' : 'Turn on food photos'}</h2><p>Google's AI looks at the picture. It's free, and you set it up once${imp ? '. It reads your food photos too' : ''}.</p><ol><li>Open <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener" style="color:var(--act);font-weight:600">Google AI Studio</a> and sign in with any Google account.</li><li>Tap <b>Create API key</b> and copy it.</li><li>Paste it here.</li></ol>
   <form data-f="aikey">${field('Your key', 'key', '', 'type="password" required autocapitalize="off" spellcheck="false"')}<p id="kmsg" class="warn" role="alert">${esc(msg)}</p><button class="go wide">Turn it on</button></form>
-  <p style="margin-top:14px"><small>Don't add a card or billing there. Without one, Google can't charge you. The key stays on this phone. On the free plan, Google can use your photos and notes to improve its products, and people may review them, so keep faces and private things out of the picture.</small></p>${imp ? '' : '<button class="link" data-a="byhand">Skip this and ask Claude in a chat</button>'}`)
+  <p style="margin-top:14px"><small>Don't add a card or billing there. Without one, Google can't charge you. ${keptWhere()} On the free plan, Google can use your photos and notes to improve its products, and people may review them, so keep faces and private things out of the picture.</small></p>${imp ? '' : '<button class="link" data-a="byhand">Skip this and ask Claude in a chat</button>'}`)
 }
 function snapSheet() {
   ui.keyFor = ''; if (!aiKey()) return keySheet()
@@ -404,7 +404,7 @@ function readGear(f, d) {
 }
 // Offered until steps arrive. Once it is set up, it only comes back if nothing has been sent for a few days.
 function stepsAsk(c) {
-  const begun = !!localStorage['step-key'], sent = begun && c.steps.some(s => E.between(s.d, TODAY()) <= 3); if (sent || prefs().stepsOff) return ''
+  const begun = S.stepsBegun(), sent = begun && c.steps.some(s => E.between(s.d, TODAY()) <= 3); if (sent || prefs().stepsOff) return ''
   return `<div class="todo"><h2>${begun ? 'No steps yet' : 'Want your steps here?'}</h2><p>${begun ? "Your iPhone hasn't sent any steps in the last few days." : 'Your iPhone can send them on its own. You set it up once.'}</p><div class="two"><button data-a="stepsetup">${begun ? 'Open the setup' : 'Turn on tracking'}</button><button data-a="stepsoff">No thanks</button></div></div>`
 }
 const gearAsk = p => (p.home || []).includes('kb') && !p.homeKb || (p.home || []).includes('db') && !p.homeDb || (p.home || []).includes('bar') && !p.barType
@@ -611,7 +611,7 @@ function settings() {
   open(`<h2>Settings</h2><h3>Your targets</h3><p>${n0(T.kcal)} calories, ${T.p} g protein, ${T.c} g carbs, ${T.f} g fat.</p><button class="wide" data-a="goals" style="margin-bottom:10px">See why, or change them</button><button class="wide" data-a="gear" style="margin-bottom:10px">What I have at home</button><button class="wide" data-a="requiz">Change my answers</button>
   <h2 style="margin-top:28px">Water</h2><button class="wide" data-a="water">Bottle, goal and reminders</button>
   <h2 style="margin-top:28px">Food search</h2><button class="wide" data-a="costco" aria-pressed="${prefs().costco !== false}">Costco foods first: ${prefs().costco !== false ? 'on' : 'off'}</button>
-  <h2 style="margin-top:28px">Food photos</h2>${aiKey() ? '<p>On. Your key is saved on this phone only.</p><button class="wide" data-a="keyoff">Remove the key</button>' : '<p>Take a picture and get a calorie guess. Free.</p><button class="wide" data-a="keyset">Set it up</button>'}
+  <h2 style="margin-top:28px">Food photos</h2>${aiKey() ? `<p>On. ${keptWhere()}</p><button class="wide" data-a="keyoff">Remove the key</button>` : '<p>Take a picture and get a calorie guess. Free.</p><button class="wide" data-a="keyset">Set it up</button>'}
   <h2 style="margin-top:28px">Backup</h2>${u ? `<p>Signed in as ${esc(u.email)}. ${S.status.state === 'error' ? S.status.error : S.waiting() ? `${S.waiting()} changes waiting to be sent.` : 'Everything is backed up.'}</p><button class="wide" data-a="signout">Sign out</button>` : `<p>Everything is only on this phone right now. Make an account so you can't lose it.</p><button class="go wide" data-a="account">Turn on backup</button>`}
   <h2 style="margin-top:28px">Steps from your iPhone</h2>${u ? '<p>Your iPhone can send your steps here on its own. You set it up once.</p><button class="wide" data-a="stepsetup">Set it up</button>' : '<p>Your iPhone can send your steps here on its own. You need a free backup account first.</p><button class="wide" data-a="stepsetup">Set it up</button>'}
   <h2 style="margin-top:28px">Help</h2><button class="wide" data-a="tour">How this app works</button><h2 style="margin-top:28px">Your data</h2><button class="wide" data-a="export">Download a copy</button><p style="margin-top:20px"><small>General fitness information, not medical advice. 3D exercises by talktofit-3d-exercises and gym3d. <a href="licenses.txt" style="color:var(--act)">Licenses</a>. Food data from Open Food Facts.</small></p>`)
@@ -631,12 +631,14 @@ async function tapped(quiet) {
   try { const { error } = await S.sb.auth.signInWithPassword(ui.cred); if (!error) return await signedIn(); if (!quiet && m?.isConnected) m.textContent = /not confirmed/i.test(error.message) ? "It hasn't gone through yet. Find the confirmation email and tap the link in it first." : error.message } finally { ui.trying = 0 }
 }
 document.addEventListener('visibilitychange', () => { if (!document.hidden && ui.cred && $('#mmsg')) tapped(true) })
-async function stepSetup() {
+async function stepSetup(fresh) {
   if (!S.status.user) { localStorage.wantSteps = 1; return account('Your steps reach the app through a free backup account. Sign in or make one, and the steps setup opens next.') }
   delete localStorage.wantSteps
   open('<h2>Getting your link…</h2>')
   try {
-    const url = `${S.API.url}/functions/v1/steps?k=${await S.stepKey()}&n=`; ui.copy = { url }
+    const k = await S.stepKey(fresh === true)
+    if (!k) return open('<h2>Steps are already set up</h2><p>Another phone or icon on your account made your steps address. If your steps still show up, you have nothing to do.</p><p>A new address stops the old shortcut, and you would set it up again.</p><button class="go wide" data-a="close">Keep what I have</button><button class="wide" data-a="stepfresh" style="margin-top:10px">Make a new address</button>')
+    const url = `${S.API.url}/functions/v1/steps?k=${k}&n=`; ui.copy = { url }
     open(`<h2>Turn on steps</h2><p>One thing to copy, then two actions to add in Apple's Shortcuts app. This page stays the same if you go back and forth.</p>
     <h3>1. Copy your address</h3><p>It's private to you.</p><button class="wide" data-a="copytext:url">Copy my address</button>
     <h3 style="margin-top:20px">2. Make a shortcut</h3><button class="wide" data-a="shortcuts" style="margin-bottom:10px">Open Shortcuts</button><ul><li>Tap <b>+</b>.</li><li>Search <b>Find Health Samples</b> and add it. Set the type to <b>Steps</b>, add the filter <b>Start Date is today</b>, and set Group by to <b>Day</b>.</li><li>Search <b>Get Contents of URL</b> and add it. Paste your address, and with the cursor still at the end, tap <b>Health Samples</b> above the keyboard.</li></ul>
@@ -711,7 +713,7 @@ const A = {
   past: id => { const w = S.get(id); open(`<h2>${esc(w.title || E.doneName(w))}</h2><p class="mute">${nice(w.d)}</p>${w.note ? `<p>${esc(w.note)}</p>` : ''}${w.items.map(i => `<div class="row"><span><b>${E.LIFT[i.lift]?.name || i.lift}</b></span><span class="num" style="white-space:normal;text-align:right">${i.sets.map(s => setText(E.LIFT[i.lift] || {}, s)).join('<br>')}</span></div>`).join('')}${(w.also || []).map(i => `<div class="row"><span><b>${esc(i.name)}</b></span><span class="num" style="white-space:normal;text-align:right">${esc(R.saySets(i.sets) || 'No sets written')}</span></div>`).join('')}<button class="link bad" data-a="delpast:${id}">Delete workout</button>`) },
   delpast: id => { S.del(id); sheet.close(); render(); toast('Workout deleted', () => S.undel(id)) },
   fresh: k => { const f = E.freshLift(ctx()); if (k === 'try') setSpot(f.slot, f.lift); if (k === 'back') setSpot(f.slot, f.was); S.put('fresh', 'fresh-' + f.week, { ...f, state: k }); render(); toast({ try: 'Added to your plan', skip: 'Skipped. A new one comes Monday.', keep: 'Kept in your plan', back: 'Your old lift is back' }[k]) },
-  stepsetup: stepSetup, shortcuts: () => { location.href = 'shortcuts://' },
+  stepsetup: () => stepSetup(), stepfresh: () => stepSetup(true), shortcuts: () => { location.href = 'shortcuts://' },
   stepsoff: () => { const was = prefs(); setPref({ stepsOff: 1 }); render(); toast('OK. It stays in Settings if you change your mind.', () => S.put('prefs', 'prefs', was)) },
   stepcheck: async () => { const m = $('#stepmsg'); m.textContent = 'Checking…'; await S.sync(); const n = S.get('steps-' + TODAY())?.n; if (m.isConnected) m.textContent = n == null ? 'Nothing yet. Press play in the Shortcuts app, then check again.' : `It works. Your iPhone sent ${n0(n)} steps today.` },
   weighskip: () => { const was = prefs(); setPref({ weighSkip: TODAY() }); render(); toast("Skipped. I'll ask next week.", () => S.put('prefs', 'prefs', was)) },
@@ -726,7 +728,7 @@ const A = {
   noitem: i => { const s = snap(), top = sheet.scrollTop; s.meal = +picked(sheet, 'meal'); s.res.items.splice(+i, 1); if (!s.res.items.length) { s.res = null; return snapSheet() } guessSheet(); sheet.scrollTop = top },
   addguess: async () => { const meal = +picked(sheet, 'meal'), t = await gsum(), r = v => Math.round(v), n = snap().res.name; if (!(t.kcal > 0)) return $('#snapmsg').textContent = 'Nothing to add yet.'; eat({ name: n, per: `Photo guess, about ${r(t.g)} g of food`, kcal: r(t.kcal), p: r(t.p), c: r(t.c), f: r(t.f) }, 1, meal); ui.snap = null; sheet.close(); render() },
   boxsize: () => { const n = num($('#boxoz').value) || snap().res.box.oz, s = snap(); s.v.size = `${n} oz`; guessFood(sheet.querySelector('[data-a=boxsize]')) },
-  keyoff: () => { localStorage.removeItem('gemini-key'); localStorage.removeItem('gemini-model'); settings() }, keyset: () => { ui.keyFor = ''; keySheet() },
+  keyoff: () => { S.setPhotoKey(''); localStorage.removeItem('gemini-model'); settings() }, keyset: () => { ui.keyFor = ''; keySheet() },
   byhand: () => { ui.copy = { ask: ASK }; open(`<h2>Ask Claude in a chat</h2><p>Send Claude a photo of your plate with this message:</p><code>${ASK}</code><button class="wide" data-a="copytext:ask">Copy message</button><p style="margin-top:14px">Then paste the reply into the search box here. Photo estimates often come out low, so mention oil, butter and sauces.</p>`) },
   copytext: async k => { const b = ui.btn; try { await navigator.clipboard.writeText(ui.copy[k]); if (b) { const was = b.textContent; if (was !== 'Copied') { b.textContent = 'Copied'; b.classList.add('done'); setTimeout(() => { b.textContent = was; b.classList.remove('done') }, 2500) } } } catch { sheet.querySelectorAll('details').forEach(d => { d.open = true }); toast('Press and hold the text to copy it') } },
   quick: i => { eat(quick[i]); render() }, pickfood: i => amountSheet(found[i]), editfood: id => { const f = S.get(id), x = f.x || 1; amountSheet({ name: f.name, per: f.per, kcal: f.kcal / x, p: f.p / x, c: f.c / x, f: f.f / x }, f) },
@@ -779,7 +781,7 @@ document.addEventListener('submit', async e => {
   if (k === 'type') { const kcal = num(v('kcal')); if (kcal == null) return toast('Enter the calories.'); eat({ name: v('name'), per: '1 serving', kcal, p: num(v('p')) || 0, c: num(v('c')) || 0, f: num(v('f')) || 0, code: v('code') || null }) }
   if (k === 'impedit') return editedImp(f)
   if (k === 'snap') return guessFood($('#snapgo'))
-  if (k === 'aikey') { const key = v('key').replace(/[^\x21-\x7e]/g, ''), b = f.querySelector('button'); if (!key) return; b.disabled = true; $('#kmsg').textContent = 'Checking it…'; try { const { models } = await import('./snap.js'); await models(key); localStorage.setItem('gemini-key', key); toast('Photo reading is on'); if (sheet.open) ui.keyFor === 'import' ? importSheet() : snapSheet() } catch (x) { console.warn(x.message); b.disabled = false; const m = $('#kmsg'); if (m) m.textContent = x.message } return }
+  if (k === 'aikey') { const key = v('key').replace(/[^\x21-\x7e]/g, ''), b = f.querySelector('button'); if (!key) return; b.disabled = true; $('#kmsg').textContent = 'Checking it…'; try { const { models } = await import('./snap.js'); await models(key); S.setPhotoKey(key); toast('Photo reading is on'); if (sheet.open) ui.keyFor === 'import' ? importSheet() : snapSheet() } catch (x) { console.warn(x.message); b.disabled = false; const m = $('#kmsg'); if (m) m.textContent = x.message } return }
   if (k === 'code') { const c = v('code').replace(/\D/g, ''); if (c.length < 8) return toast('That number is too short.'); return look(c) }
   if (k === 'meal') { const t = E.sumFood(S.list('food').filter(x => x.d === ui.foodDay && x.meal === +v('k'))); S.put('saved', slug(v('name')), { name: v('name'), per: '1 meal', kcal: t.kcal, p: t.p, c: t.c, f: t.f, n: 3, meal: +v('k'), last: ui.foodDay }); toast('Saved. It is now in your usuals.') }
   if (k === 'supp') { if (v('end') && v('end') < v('start')) return toast('The stop date is before the start date.'); S.put('supp', v('id') || S.uid(), { name: v('name'), type: picked(f, 'type'), dose: v('dose'), start: v('start'), end: v('end') || null }) }

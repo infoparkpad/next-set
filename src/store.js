@@ -13,11 +13,16 @@ function write(r) { rows.set(r.id, r); return req(box('readwrite').put(r)).catch
 export function put(kind, id, data) { const { id: _, ...d } = data; const old = rows.get(id); const done = write({ id, kind, data: d, deleted: false, updated_at: stamp(old), dirty: 1 }); soon(); return done }
 export function del(id) { const r = rows.get(id); if (r) { write({ ...r, deleted: true, updated_at: stamp(r), dirty: 1 }); soon() } }
 export function undel(id) { const r = rows.get(id); if (r) { write({ ...r, deleted: false, updated_at: stamp(r), dirty: 1 }); soon() } }
+// Keys (Google's and the steps address) are rows too, so they follow the account. Removing one empties it everywhere.
+export function wipe(id) { const r = rows.get(id); if (r) { write({ ...r, data: {}, deleted: true, updated_at: stamp(r), dirty: 1 }); soon() } }
+const local = k => { try { return localStorage.getItem(k) || '' } catch { return '' } }
+export const photoKey = () => rows.has('photo-key') ? get('photo-key')?.k || '' : local('gemini-key')
+export function setPhotoKey(k) { localStorage.removeItem('gemini-key'); k ? put('key', 'photo-key', { k }) : wipe('photo-key') }
 const stamp = old => new Date(Math.max(Date.now(), old ? Date.parse(old.updated_at) + 1 : 0)).toISOString()
 export const uid = () => crypto.randomUUID()
 const soon = () => { clearTimeout(timer); timer = setTimeout(sync, 1500) }
 export const waiting = () => [...rows.values()].filter(r => r.dirty).length
-export const dump = () => [...rows.values()].filter(r => !r.deleted).map(({ dirty, ...r }) => r)
+export const dump = () => [...rows.values()].filter(r => !r.deleted && r.kind !== 'key').map(({ dirty, ...r }) => r)
 
 export async function open(onChange) {
   tell = onChange
@@ -35,7 +40,7 @@ export async function sync() {
   try {
     const me = status.user.id, owner = localStorage.owner
     if (owner && owner !== me && waiting()) { status.state = 'error'; status.error = 'This phone has unsent changes from another account. Sign in to that one first so they are not lost.'; busy = false; return tell() }
-    if (owner && owner !== me) { rows.clear(); await req(box('readwrite').clear()); delete localStorage.cursor; changed = true }
+    if (owner && owner !== me) { rows.clear(); await req(box('readwrite').clear()); delete localStorage.cursor; localStorage.removeItem('gemini-key'); changed = true }
     localStorage.owner = me
     // Look back 30 seconds so a save that was still landing last time is not missed.
     let cur = localStorage.cursor; const since = cur ? new Date(Date.parse(cur) - 3e4).toISOString() : '1970-01-01T00:00:00Z'
@@ -45,6 +50,7 @@ export async function sync() {
       if (data.length < 500) break
     }
     if (cur) localStorage.cursor = cur
+    await moveKeys(me)
     const out = [...rows.values()].filter(r => r.dirty)
     for (let i = 0; i < out.length; i += 200) {
       const part = out.slice(i, i + 200), { error } = await sb.from('items').upsert(part.map(({ dirty, ...r }) => ({ ...r, user_id: me })), { onConflict: 'user_id,id' }); if (error) throw error
@@ -55,10 +61,20 @@ export async function sync() {
   } catch (e) { console.error(e); status.state = 'error'; status.error = 'Backup is not working right now. Your data is safe on this phone and will be sent later.'; changed = true }
   busy = false; if (changed) tell(); if (again) { again = false; sync() }
 }
-export async function stepKey() {
-  // The same key every time, so opening the setup page again never breaks a Shortcut that already works.
-  const me = status.user.id, [who, had] = (localStorage['step-key'] || '').split(' '), key = who === me && had ? had : [...crypto.getRandomValues(new Uint8Array(24))].map(b => b.toString(16).padStart(2, '0')).join('')
-  const h = [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(key)))].map(b => b.toString(16).padStart(2, '0')).join('')
-  const { error } = await sb.from('step_keys').upsert({ user_id: status.user.id, key_hash: h, tz: Intl.DateTimeFormat().resolvedOptions().timeZone }); if (error) throw error
-  localStorage['step-key'] = me + ' ' + key; return key
+// Keys saved before they followed the account. Runs after the account's own rows are in, so it never replaces a newer one.
+async function moveKeys(me) {
+  const k = local('gemini-key'); if (k) { if (!rows.has('photo-key')) await put('key', 'photo-key', { k }); localStorage.removeItem('gemini-key') }
+  const old = ownStep(me); if (old) { if (!rows.has('step-key') && await hash(old) === await liveHash(me)) await put('key', 'step-key', { k: old }); localStorage.removeItem('step-key') }
+}
+const ownStep = me => { const [who, k] = local('step-key').split(' '); return who === me && k ? k : '' }
+const hex = b => [...new Uint8Array(b)].map(x => x.toString(16).padStart(2, '0')).join('')
+const hash = async k => hex(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(k)))
+async function liveHash(me) { const { data, error } = await sb.from('step_keys').select('key_hash').eq('user_id', me); if (error) throw error; return data[0]?.key_hash || '' }
+export const stepsBegun = () => !!(get('step-key') || local('step-key'))
+// The same key every time, so opening the setup page again never breaks a Shortcut that already works.
+// Returns nothing if another phone set up steps and this one doesn't know its key. Only `fresh` may replace that.
+export async function stepKey(fresh) {
+  const me = status.user.id, live = await liveHash(me), tell = async k => { const { error } = await sb.from('step_keys').upsert({ user_id: me, key_hash: await hash(k), tz: Intl.DateTimeFormat().resolvedOptions().timeZone }); if (error) throw error; return k }
+  if (live && !fresh) { for (const k of [get('step-key')?.k, ownStep(me)]) if (k && await hash(k) === live) return tell(k); return '' }
+  const key = await tell(hex(crypto.getRandomValues(new Uint8Array(24)).buffer)); await put('key', 'step-key', { k: key }); return key
 }
