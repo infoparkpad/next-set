@@ -446,6 +446,21 @@ export function ideas(p, need, hour, n = 3, skip = 0) {
   const sorted = list.sort((a, b) => score(b) - score(a)); return sorted.length ? Array.from({ length: Math.min(n, sorted.length) }, (_, k) => sorted[(skip + k) % sorted.length]) : []
 }
 
+const TASTE = [['chicken', /chicken/], ['turkey', /turkey/], ['beef', /beef|steak|burger/], ['tuna', /tuna/], ['fish', /salmon|sushi|poke|\bfish|cod\b|tilapia/], ['shrimp', /shrimp/], ['eggs', /\beggs?\b|omelet/], ['oats', /\boats?\b|oatmeal|granola/], ['yogurt', /yogurt|parfait|chobani|fage|oikos/], ['cottage cheese', /cottage/], ['shakes', /shake|whey|protein powder|smoothie/], ['rice', /\brice\b|quinoa/], ['Mexican food', /burrito|taco|quesadilla|chipotle/], ['sandwiches', /sandwich|\bsub\b|wrap|melt/], ['tofu', /tofu|edamame/], ['soup', /soup|lentil/]]
+const likes = name => TASTE.filter(([, r]) => r.test(name.toLowerCase())).map(([k]) => k), dayNo = d => Math.round(Date.parse(d + 'T00:00:00Z') / 864e5)
+/** Ideas for today, best first. Each recipe leads only every third day, so two nights in a row differ. One of the person's own foods comes first when it fits. */
+export function dailyIdeas(p, need, hour, foods, today) {
+  const n = dayNo(today), past = foods.filter(f => f.d < today && between(f.d, today) <= 45), had = {}, own = new Map(), now = new Set(foods.filter(f => f.d === today).map(f => f.name))
+  for (const f of past) { likes(f.name).forEach(k => { had[k] = (had[k] || 0) + 1 }); const o = own.get(f.name); own.set(f.name, { f: !o || f.d >= o.f.d ? f : o.f, n: (o?.n || 0) + 1 }) }
+  const mix = s => [...s + today].reduce((h, c) => Math.imul(h ^ c.charCodeAt(0), 16777619) >>> 0, 2166136261) % 800 / 100
+  const fits = i => 60 * i.p / i.kcal - Math.abs(i.kcal - Math.max(150, Math.min(700, need.kcal))) / 60 - (need.f < 10 ? i.f / 3 : 0) - (p.cook === 'quick' ? i.min / 4 : 0)
+  const all = ideas(p, need, hour, 99).filter(i => !now.has(i.name)).map(i => { const k = likes(i.name).sort((a, b) => (had[b] || 0) - (had[a] || 0))[0], c = had[k] || 0
+    return { ...i, like: c >= 3 ? k : '', s: fits(i) + Math.min(5, c) * 4 + mix(i.name) + ((IDEAS.findIndex(x => x.name === i.name) + n) % 3 ? 0 : 60) } }).sort((a, b) => b.s - a.s)
+  // A real source of protein that still fits today. With only one of these it shows every other day.
+  const mine = [...own.values()].filter(({ f }) => f.kcal >= 80 && f.p * 4 / f.kcal >= .15).sort((a, b) => a.f.name < b.f.name ? -1 : 1), turn = n % Math.max(2, mine.length), pick = mine[turn]
+  return pick && !now.has(pick.f.name) && pick.f.kcal <= need.kcal + 100 && !all.some(i => i.name === pick.f.name) ? [{ ...pick.f, own: pick.n }, ...all] : all
+}
+
 /* ---------- daily check-in ---------- */
 export function checkin(d, ctx) {
   const T = targets(ctx.profile), goal = ctx.profile.stepGoal || 8000, bulk = (ctx.profile.goal || 'bulk') !== 'cut', on = x => sumFood(ctx.foods.filter(f => f.d === x)), t = on(d)

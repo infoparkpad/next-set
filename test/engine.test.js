@@ -56,6 +56,13 @@ test('one weigh-in a week is enough for calorie advice', () => {
   assert.equal(E.calorieChange(P, w(3), today), null); assert.equal(E.calorieChange(P, w(4), today).add, 150)
   assert.equal(E.calorieChange(adj(15), w(5), today), null); assert.equal(E.calorieChange(adj(28), w(5), today).add, 150)
 })
+test('ideas change every day and lean on what the person eats', () => {
+  const need = { kcal: 2188, p: 92, f: 60 }, q = { ...P, access: ['kitchen', 'store'] }, f = (n, name, kcal, p) => ({ d: E.addDays(today, -n), name, kcal, p, c: 0, f: 0, t: n }), foods = [1, 2, 4, 6].map(n => f(n, 'Chicken and quinoa', 480, 40)).concat([f(3, 'Greek yogurt parfait', 300, 22), f(2, 'Soda', 150, 0)])
+  const top = (n, x = foods, h = 19) => E.dailyIdeas(q, need, h, x, E.addDays(today, n)).slice(0, 3).map(i => i.name)
+  for (let n = 0; n < 12; n++) for (const x of [foods, []]) { const a = top(n, x), b = top(n + 1, x); assert.equal(a.length, 3); assert.ok(!a.some(i => b.includes(i)), `${a} then ${b}`); assert.ok(!a.includes('Soda')) }
+  const week = [0, 1, 2, 3, 4, 5].flatMap(n => top(n)), plain = [0, 1, 2, 3, 4, 5].flatMap(n => top(n, [])), hens = l => l.filter(x => /chicken/i.test(x)).length; assert.ok(hens(week) > hens(plain), `${hens(week)} vs ${hens(plain)}`); assert.ok(week.includes('Greek yogurt parfait'))
+  assert.ok(!E.dailyIdeas({ ...q, avoid: ['fish'] }, need, 19, foods, today).some(i => i.has?.includes('fish')))
+})
 test('ideas respect kitchen, allergies and time', () => { const i = E.ideas({ access: ['cafe'], avoid: ['egg'] }, { kcal: 500, p: 40, f: 20 }, 12, 9); assert.ok(i.length); i.forEach(x => { assert.ok(x.at.includes('cafe')); assert.ok(!x.has.includes('egg')) }); assert.ok(E.ideas(P, { kcal: 300, p: 40, f: 5 }, 8).length === 3) })
 test('low steps and high fat is called out with a plan for tomorrow', () => { const c = E.checkin(today, C({ steps: [{ d: today, n: 2100 }], foods: [{ d: today, kcal: 2900, p: 90, c: 200, f: 190 }] })); assert.equal(c.head, 'Low activity and high fat'); assert.ok(c.next.some(x => /walk/.test(x))); assert.ok(c.next.some(x => /leaner/.test(x))); assert.ok(E.checkin(today, C()).empty) })
 test('supplement view compares before and during', () => { const b = 'barbell-bench-press', r = E.compare({ start: '2026-11-30' }, C({ workouts: [W('2026-11-05', 'A', [b, [100, 5]]), W('2026-11-26', 'A', [b, [103, 5]]), W('2026-12-03', 'A', [b, [105, 5]]), W('2026-12-24', 'A', [b, [115, 5]])] })); assert.ok(r.during.strength > r.before.strength && r.before.strength > 0); assert.equal(r.days, 29) })
