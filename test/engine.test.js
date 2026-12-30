@@ -71,11 +71,10 @@ test('home version covers the gym day with weights he owns, and the gym day stay
   for (const k of ['HA', 'HB', 'HC']) { const s = E.session(k, C()); assert.ok(s.items.length >= 5, k); assert.equal(new Set(s.items.map(i => i.lift)).size, s.items.length); s.items.forEach(i => assert.ok(E.doable(E.LIFT[i.lift], 'home', P), i.lift)) }
   assert.equal(E.today(C(), true).plan, 'HA'); assert.equal(E.planName('HA'), 'Push at home')
 })
-test('the gym is assumed, with a day between gym days', () => {
+test('the next workout is always ready, and no day is ever picked', () => {
   assert.deepEqual([E.today(C()).kind, E.today(C()).plan], ['gym', 'A'])
-  const y = C({ workouts: [W('2026-12-27', 'A', ['hack-squat', [180, 8]])] }); assert.deepEqual([E.today(y).kind, E.today(y).plan], ['rest', 'B'])
-  assert.equal(E.today(C({ workouts: [W(today, 'A')] })).kind, 'done')
-  for (const gymDays of [1, 2, 3, 4]) { const w = E.week(C({ profile: { ...P, gymDays } })); assert.equal(w.length, 7); assert.equal(w.filter(x => x.kind === 'gym').length, { 1: 1, 2: 2, 3: 4, 4: 4 }[gymDays]); w.forEach((x, i) => assert.ok(!(i && x.kind === 'gym' && w[i - 1].kind === 'gym'))) }
+  const y = C({ workouts: [W('2026-12-27', 'A', ['hack-squat', [180, 8]])] }); assert.deepEqual([E.today(y).kind, E.today(y).plan], ['gym', 'B'])
+  const did = C({ workouts: [W(today, 'A', ['hack-squat', [180, 8]])] }); assert.equal(E.today(did).kind, 'done'); assert.equal(E.queue(did)[0], E.today(did).next); assert.equal(E.queue(y)[0], 'B'); assert.equal(E.queue(C()).length, 3)
 })
 test('the extra workout says honestly what it adds', () => {
   const b = E.bonus(C()); assert.ok(b.to > b.from && b.min <= 30 && b.helps.length); assert.equal(E.bonus(C({ workouts: [W(today, 'A')] })), null)

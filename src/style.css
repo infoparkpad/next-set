@@ -39,7 +39,7 @@ code{display:block;font-size:13px;word-break:break-all;background:var(--card);bo
 /* today: a list to work down */
 .todo h2{display:flex;align-items:center;gap:10px}.todo h2 i{width:26px;height:26px;border-radius:50%;border:2px solid var(--mute);flex:none;display:grid;place-items:center;font:700 16px/1 system-ui,sans-serif}.todo.did h2 i{background:var(--good);border-color:var(--good);color:var(--bg)}.top+.todo h2{margin-top:0}
 h1.plan{font-size:46px;line-height:.95;margin-bottom:6px}h3.plan{font:700 28px/1.05 var(--big)}.todo>.stat{width:100%}
-.week{display:grid;grid-template-columns:repeat(7,1fr);margin-bottom:8px}.week div{padding:6px 0;text-align:center;border-top:3px solid var(--line)}.week div:first-child{border-color:var(--ink)}.week small{display:block;font-size:12px}.week b{font:600 17px/1.2 var(--big);white-space:nowrap}.week .d-rest b{color:var(--mute);font-weight:400}.week .did b{color:var(--good)}
+
 .edit{border-bottom:1px solid var(--line);margin:0;display:grid;grid-template-columns:1fr 46px;align-items:center;gap:4px 8px;padding:10px 0}.edit .ico{border:0;color:var(--red);background:none}.edit>div{grid-column:1/-1;display:flex;gap:6px;align-items:center}.edit>div>button{padding:9px 11px}.count{margin-left:auto;display:flex;align-items:center;gap:4px;white-space:nowrap}.count button{width:44px;padding:0;font-size:20px}
 .steps li{padding-left:4px}
 .todo,main>h2{border-top:1px solid var(--line);padding-top:16px;margin-top:22px}.todo h2{margin-top:0}.top+.todo,.top+h2,.top~h2:nth-child(2){border-top:0;padding-top:0;margin-top:0}.part+.part{margin-top:22px}
