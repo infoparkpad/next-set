@@ -84,7 +84,7 @@ Chocolate chip cookie|1 cookie|150|2|20|7
 Potato chips|1 oz|152|2|15|10
 Granola bar|1 bar|140|2|22|5`.split('\n').map(l => { const [name, per, kcal, p, c, f] = l.split('|'); return { name, per, kcal: +kcal, p: +p, c: +c, f: +f } })
 
-// name|minutes|kcal|p|c|f|where|contains|when|how
+// name|minutes|kcal|p|c|f|where|contains|when|how|1 for the less obvious ones. Those are added up from the amounts in "how".
 export const IDEAS = `Two eggs in cooking spray|2|145|12|1|10|kitchen|egg|am day|Medium heat, lid on, no flipping needed.
 Three eggs and toast|5|310|22|17|16|kitchen|egg gluten|am day|Scramble the eggs while the toast is down.
 Egg white wrap with cheese|4|290|27|25|9|kitchen|egg gluten dairy|am day|1/2 cup of whites, one slice of cheese, one tortilla.
@@ -124,4 +124,31 @@ Grilled chicken sandwich|1|400|29|44|11|restaurant cafe cafeteria|gluten|day|Gri
 Six-inch turkey sub, double meat|1|400|32|49|8|restaurant|gluten|day|Double meat is the cheapest upgrade there.
 Egg and cheese sandwich|1|400|19|38|18|cafe cafeteria restaurant|egg gluten dairy|am|Order a second egg if they'll do it.
 Egg bites and a latte|1|440|29|24|25|cafe|egg dairy|am day|Swap to black coffee to save 150 calories.
-Protein box|1|470|23|40|24|cafe store|egg dairy nuts gluten|am day|Eggs, cheese, fruit and nut butter.`.split('\n').map(l => { const [name, min, kcal, p, c, f, at, has, when, how] = l.split('|'); return { name, min: +min, kcal: +kcal, p: +p, c: +c, f: +f, at: at.split(' '), has: has ? has.split(' ') : [], when: when ? when.split(' ') : null, how } })
+Protein box|1|470|23|40|24|cafe store|egg dairy nuts gluten|am day|Eggs, cheese, fruit and nut butter.
+Buffalo chicken dip|5|285|44|8|8|microwave kitchen|dairy|day pm|One small can of chicken, 1/2 cup of Greek yogurt, 2 tbsp of buffalo sauce, 1 oz of mozzarella. Microwave 90 seconds and scoop with celery.|1
+Buffalo chicken wrap|4|345|32|35|9|kitchen microwave|dairy gluten|day|One small can of chicken, buffalo sauce, 1 tbsp of light ranch and bagged slaw in a tortilla.|1
+Chicken salad with no mayo|4|375|45|38|4|kitchen microwave|dairy gluten|day|One small can of chicken, 1/2 cup of Greek yogurt, mustard and celery on two slices of toast.|1
+Canned chicken pizza crust|25|385|47|8|18|kitchen|egg dairy|day|Dry a can of chicken well, mix with an egg and 1 oz of cheese, and press it thin. Bake 12 minutes at 400, add sauce and 1 oz of cheese, and bake 8 more.|1
+Cottage cheese queso|3|315|32|14|15|microwave kitchen|dairy|day pm|Blend 1 cup of cottage cheese with salsa and 1 oz of cheddar. Microwave 60 seconds. Dip peppers in it or pour it on a potato.|1
+Creamy cottage cheese pasta|12|580|50|76|8|kitchen|dairy gluten|day|Blend 1/2 cup of cottage cheese into 1/2 cup of marinara. Toss with 1 1/2 cups of pasta and a small can of chicken.|1
+Cottage cheese flatbread|40|415|52|13|17|kitchen|egg dairy|day|Blend 1 cup of cottage cheese with 2 eggs. Spread it thin on parchment and bake at 350 until golden. Fill it with 3 oz of turkey.|1
+Greek yogurt pudding|2|185|29|14|1|kitchen microwave|dairy|am day pm|3/4 cup of Greek yogurt, half a scoop of whey and a spoon of sugar-free pudding mix. Stir and chill.|1
+Peanut butter cup yogurt|2|240|25|23|6|kitchen microwave|dairy nuts|am day pm|3/4 cup of Greek yogurt, 2 tbsp of powdered peanut butter, cocoa and a few chocolate chips.|1
+Burger bowl|12|550|38|27|31|kitchen|dairy|day|4 oz of lean beef over bagged salad with pickles, 1 oz of cheddar and 1 tbsp of burger sauce. Add air fryer fries.|1
+Egg white oats|4|320|19|55|3|microwave kitchen|egg gluten|am|Cook 1/2 cup of oats. Stir in 1/2 cup of egg whites and microwave 60 seconds more, stirring twice. You can't taste them. Top with a banana.|1
+Ramen with eggs|6|455|32|40|17|kitchen microwave|egg gluten|day|Half a ramen pack and half the seasoning, frozen vegetables, 2 eggs and 1/2 cup of egg whites stirred into the hot broth.|1
+Rice cake pizzas|4|295|18|22|15|microwave kitchen|dairy|day pm|Two rice cakes, marinara, 1 1/2 oz of mozzarella and turkey pepperoni. Microwave 40 seconds.|1
+Spicy tuna rice bowl|4|385|31|47|6|microwave kitchen|fish soy|day|A cup of microwave rice, a can of tuna, 1/2 tbsp of mayo, sriracha and soy sauce.|1
+Pizza bagel, high protein|6|545|35|65|17|kitchen microwave|dairy gluten|day|A bagel, split, with 1/2 cup of cottage cheese, marinara, turkey pepperoni and 1 oz of mozzarella. Toast until it bubbles.|1
+Two-ingredient bagel|25|420|36|51|6|kitchen|dairy gluten|am|Mix 1/2 cup of self-rising flour with 1/2 cup of Greek yogurt, shape and bake at 375 for 22 minutes. Add an egg and 1/2 cup of egg whites.|1
+Loaded potato|8|410|36|43|10|microwave kitchen|dairy|day|Microwave a potato. Top with 4 oz of ground turkey or canned chicken, salsa and Greek yogurt in place of sour cream.|1
+Rotisserie salad kit|3|300|33|15|12|kitchen store microwave||day|Pull 4 oz of rotisserie chicken over half a Costco salad kit. Use half the dressing.|1
+Rotisserie quesadilla|6|455|44|32|17|kitchen|dairy gluten|day|3 oz of rotisserie chicken and 1 1/2 oz of cheese in a tortilla. Dip it in Greek yogurt and salsa.|1
+Protein French toast|8|475|38|70|4|kitchen|egg dairy gluten|am|Soak 3 slices of bread in 1/2 cup of egg whites and half a scoop of vanilla whey. Cook and top with berries.|1
+Frozen yogurt bark|5|240|18|34|4|kitchen|dairy|day pm|Spread 3/4 cup of Greek yogurt with honey, berries and a few chocolate chips. Freeze 2 hours and snap it.|1
+Cottage cheese ice cream|5|295|26|40|6|kitchen|dairy|day pm|Blend 1 cup of cottage cheese with a banana and cocoa. Freeze 2 hours and stir once.|1
+Jello fluff|3|200|20|26|0|kitchen microwave|dairy|day pm|Whisk 3/4 cup of Greek yogurt into sugar-free gelatin as it cools, then chill. Top with berries.|1
+Protein iced coffee|2|240|32|15|7|kitchen shaker cafe|dairy|am day|Pour cold brew over a scoop of whey and a cup of 2% milk. Shake it in a bottle.|1
+Taco beans and rice|5|490|44|71|2|microwave kitchen|dairy|day|A cup of microwave rice, 1/2 cup of black beans, a small can of chicken, salsa and Greek yogurt.|1
+Egg white breakfast sandwich|5|345|29|27|12|microwave kitchen|egg dairy gluten|am|Microwave 1/2 cup of egg whites in a mug for 90 seconds. It comes out the size of an English muffin. Add an egg and a slice of cheese.|1
+Broth rice|3|385|36|46|4|microwave kitchen||day|Stir bone broth and 3 oz of rotisserie chicken into a cup of microwave rice. More protein than soup.|1`.split('\n').map(l => { const [name, min, kcal, p, c, f, at, has, when, how, hack] = l.split('|'); return { name, min: +min, kcal: +kcal, p: +p, c: +c, f: +f, at: at.split(' '), has: has ? has.split(' ') : [], when: when ? when.split(' ') : null, how, hack: !!hack } })

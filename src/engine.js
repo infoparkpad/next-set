@@ -43,7 +43,7 @@ export function predict(id, ctx) {
       const same = l.g === lift.g ? 8 : l.m[0][0] === m ? 5 : LOWER.has(l.g) === LOWER.has(lift.g) ? 1.5 : .3
       sum += same * idx; tot += same; if (!top || same > top.same) top = { same, l }
     }
-    return { max: sum / tot * lift.r, from: `your ${top.l.name.toLowerCase()}` }
+    return { max: sum / tot * lift.r, from: `your ${top.l.name.toLowerCase()}`, src: top.l.id }
   }
   const p = ctx.profile
   if (!p.weight) return null
@@ -65,25 +65,74 @@ export function readWeights(text) {
   return out.map(x => kg > 1 ? Math.round(x * kg) : x).filter(x => x > 0 && x < 300).sort((a, b) => a - b)
 }
 const step = (lift, w) => ({ bar: ['squat', 'hinge', 'glutes'].includes(lift.g) ? 10 : 5, ezbar: 5, db: 5, db1: 5, cable: w < 30 ? 2.5 : 5, stack: w < 60 ? 5 : 10, plate: 10, kb: 5, assist: 10 }[lift.unit] || 0)
+/** The next weight up. Light dumbbells go up by 2.5 if this person has ever used a half size, like 12.5. */
+export const jump = (l, w, ctx) => ['db', 'db1'].includes(l.unit) && w < 30 && ctx.workouts.some(x => x.items.some(i => ['db', 'db1'].includes(LIFT[i.lift]?.unit) && i.sets.some(s => s.w % 5 === 2.5))) ? 2.5 : step(l, w)
 /** Rounds down to a weight that exists: the bar, the gym's jumps, or what is at home. */
 export function fit(lift, w, home) {
   if (home?.length && ['db', 'db1', 'kb'].includes(lift.unit)) { const own = [...home].sort((a, b) => a - b); return own.filter(x => x <= w + .01).pop() ?? own[0] }
   const s = { bar: 5, ezbar: 5, db: 5, db1: 5, cable: 2.5, stack: 5, plate: 5, kb: 5 }[lift.unit] || 5
   return Math.max({ bar: 45, ezbar: 20, db: 5, db1: 5, kb: 10, plate: 0, stack: 5, cable: 2.5 }[lift.unit] ?? 0, Math.floor(w / s + 1e-6) * s)
 }
+const SHAPES = [[5, 8], [6, 10], [8, 12], [10, 15], [12, 20]]
+/** The rep range for this person on this lift: what they chose, else what they really do, else the usual one. */
+export function range(id, ctx) {
+  const l = LIFT[id], own = ctx.prefs?.like?.[id]?.reps, usual = { lo: l.lo, hi: l.hi }
+  if (own) return { lo: own[0], hi: own[1], by: 'you' }
+  if (!WEIGHTED.has(l.unit) || ctx.place === 'home') return usual
+  const h = history(ctx.workouts.filter(w => !w.light), id).slice(-4); if (h.length < 3) return usual
+  // Every one of the last few sessions has to be outside the usual range, so one odd day changes nothing.
+  const mid = h.map(x => { const r = work(x.sets).map(s => s.r).sort((a, b) => a - b); return r[r.length >> 1] }), all = [...mid].sort((a, b) => a - b), m = all[all.length >> 1]
+  if (!mid.every(r => r > l.hi + 1) && !mid.every(r => r < l.lo - 1)) return usual
+  const far = ([a, b]) => Math.abs((a + b) / 2 - m), [lo, hi] = [...SHAPES].sort((a, b) => far(a) - far(b))[0]
+  return { lo, hi, by: 'habit', does: m }
+}
+/** How this person's real first tries compare with the sets suggested to them. 1 means they did about what was suggested. */
+export function aim(ctx) {
+  const a = ctx.workouts.filter(w => w.done && !w.light).sort(byDate).flatMap(w => w.items.filter(i => i.guess > 0 && i.sets.some(s => s.ok && s.w > 0)).map(i => best(i.sets.filter(s => s.ok)) / i.guess)).slice(-6)
+  return a.length < 2 ? 1 : Math.max(.8, Math.min(1.2, mean(a)))
+}
+const doneToday = (id, ctx) => ctx.workouts.some(w => w.done && w.d === ctx.today && w.items.some(i => i.lift === id && i.sets.some(s => s.ok)))
+/** What a lift was like last time, in words: 3 x 10 at 15 lb. */
+const said = sets => { const s = work(sets), r = s.map(x => x.r); return `${r.every(x => x === r[0]) && r.length > 1 ? `${r.length} × ${r[0]}` : r.join(', ')} at ${s[0].w} lb` }
+/**
+ * The choice to offer before the first set: the default, and the step they could take if they feel up to it.
+ * Null when there is nothing real to choose, so it doesn't ask for the sake of asking.
+ */
+export function offer(id, ctx) {
+  const l = LIFT[id], g = suggest(id, ctx), c = ctx.prefs?.say?.[id]; if (!WEIGHTED.has(l.unit) || !(g.w > 0) || ctx.feel === 'low' || c?.d === ctx.today || g.chose) return null
+  const home = ctx.place === 'home' ? own(l, ctx.profile) : null, sort = home?.length ? [...home].sort((a, b) => a - b) : null
+  const up = w => sort ? sort.find(x => x > w) : w + jump(l, w, ctx), down = w => { const x = sort ? sort.filter(y => y < w).pop() : jump(l, w, ctx) === 2.5 ? w - 2.5 : fit(l, w - step(l, w - .1)); return x > 0 && x < w ? x : null }
+  const at = w => w && { w, r: w === g.w ? g.r : Math.max(range(id, ctx).lo, repsAt(id, w, ctx)?.r ?? g.r) }
+  if (g.kind === 'guess') return { ask: `Does ${g.w} lb sound right?`, less: at(down(g.w)), same: at(g.w), more: at(up(g.w)) }
+  if (g.kind === 'gap') return g.was > g.w ? { ask: `Feel fine going back to ${g.was} lb?`, same: at(g.w), more: { w: g.was, r: range(id, ctx).lo } } : null
+  if (g.kind === 'up') return { ask: `Comfortable going up to ${g.w} lb?`, less: { w: g.was, r: g.low, stay: 1 }, same: at(g.w) }
+  if (g.kind === 'wait') return { ask: `Ready to try ${up(g.w)} lb?`, same: at(g.w), more: { w: up(g.w), r: range(id, ctx).lo } }
+  const { lo, hi } = range(id, ctx), w = up(g.w), near = repsAt(id, w, ctx)
+  if (g.kind === 'hold' && w && g.low >= (lo + hi) / 2 && g.left !== 0 && near && near.raw >= lo - 4) { const r = Math.max(lo - 2, Math.min(lo, near.raw)); return { ask: `Want to try ${w} lb instead? Expect about ${r} reps. Only if you're comfortable with it.`, same: at(g.w), more: { w, r } } }
+  return null
+}
+/** Between sets: what the last set said about the next one. */
+export function nextStep(id, sets, ctx) {
+  const l = LIFT[id], s = sets.filter(x => x.ok).at(-1); if (!s || !WEIGHTED.has(l.unit) || !(s.w > 0) || ctx.feel === 'low') return null
+  const home = ctx.place === 'home' ? own(l, ctx.profile) : null, sort = home?.length ? [...home].sort((a, b) => a - b) : null, { lo } = range(id, ctx), c = ctx.prefs?.say?.[id], goal = c?.d === ctx.today && c.r ? Math.min(lo, c.r) : lo // someone who went heavier was told to expect fewer
+  if (s.left >= 3 && s.r >= goal) { const w = sort ? sort.find(x => x > s.w) : s.w + jump(l, s.w, ctx); return w ? { a: 'more', w, r: Math.max(lo, Math.min(s.r, repsAt(id, w, ctx, sets)?.r ?? lo)), now: s.w } : null }
+  if (s.r < goal - 1 && !(s.left >= 2)) { const w = sort ? sort.filter(x => x < s.w).pop() : fit(l, Math.min(s.w * .9, s.w - .1)); return w > 0 && w < s.w ? { a: 'less', w, r: lo, now: s.w } : null }
+  return null
+}
 /** The weight to use now. On a run-down day everything is about 10% lighter, and that day never counts against progress. */
 export function suggest(id, ctx) {
-  const n = ctx.prefs?.nudge?.[id]
-  if (n?.w && n.d === ctx.today && ctx.feel !== 'low') return { w: n.w, r: n.a === 'up' ? LIFT[id].lo : LIFT[id].hi, why: n.a === 'up' ? `You chose to try ${n.w} lb today. If you miss reps, it goes back to ${n.from}.` : 'Lighter on purpose. Slow reps, all the way down and up.' }
+  const n = ctx.prefs?.nudge?.[id], c = ctx.prefs?.say?.[id], { lo, hi } = range(id, ctx), over = doneToday(id, ctx)
+  if (c?.w && c.d === ctx.today && !over && ctx.feel !== 'low') return { w: c.w, r: c.r, chose: c.a, why: c.a === 'more' ? `You chose ${c.w} lb today. Go back down if your form slips.` : c.a === 'less' ? `You chose ${c.w} lb today. That's fine. Aim for clean reps.` : `You said ${c.w} lb feels right.` }
+  if (n?.w && n.d === ctx.today && !over && ctx.feel !== 'low') return { w: n.w, chose: n.a, r: n.a === 'up' ? lo : hi, why: n.a === 'up' ? `You chose to try ${n.w} lb today. If you miss reps, it goes back to ${n.from}.` : 'Lighter on purpose. Slow reps, all the way down and up.' }
   const g = fullSuggest(id, ctx), l = LIFT[id]; if (ctx.feel !== 'low' || !WEIGHTED.has(l.unit) || !g.w) return g
-  return { ...g, w: fit(l, g.w * .9, ctx.place === 'home' ? own(l, ctx.profile) : null), r: Math.max(l.lo, Math.min(l.hi, g.r)), up: false, why: 'Lighter today because you feel run down. Next time picks up where you left off.' }
+  return { ...g, w: fit(l, g.w * .9, ctx.place === 'home' ? own(l, ctx.profile) : null), r: Math.max(lo, Math.min(hi, g.r)), up: false, why: 'Lighter today because you feel run down. Next time picks up where you left off.' }
 }
 /** About how many reps to aim for at another weight, stopping a rep or two early. `now` holds the sets already done today. Null when there is nothing to go on. */
 export function repsAt(id, w, ctx, now = []) {
-  const l = LIFT[id]; if (!WEIGHTED.has(l.unit) || !(w > 0)) return null
+  const l = LIFT[id], { lo, hi } = range(id, ctx); if (!WEIGHTED.has(l.unit) || !(w > 0)) return null
   const did = now.filter(s => s.ok && s.w > 0), h = history(ctx.workouts.filter(x => !x.light), id).slice(-3), max = did.length ? best(did) : h.length ? Math.max(...h.map(x => best(x.sets))) : predict(id, ctx)?.max; if (!max) return null
   const r = Math.floor(30 * (max / w - 1) - 1.5 + 1e-6); const known = did.length || h.length // a weight guessed from other lifts is too rough to promise fewer reps than the range
-  return { r: Math.max(known ? 1 : l.lo, Math.min(l.hi, r)), heavy: r < l.lo - 2, light: r > l.hi + 3 }
+  return { raw: r, r: Math.max(known ? 1 : lo, Math.min(hi, r)), heavy: r < lo - 2, light: r > hi + 3 }
 }
 /** No better in four sessions and three weeks, still at the same weight. */
 export function stuck(h) {
@@ -106,13 +155,13 @@ export function work(sets) {
 const lightDay = h => { const [a, b] = h.slice(-2).map(x => work(x.sets)); return h.length > 2 && between(h.at(-2).d, h.at(-1).d) <= 21 && b[0].w > 0 && b[0].w <= a[0].w * .75 && best(b) < best(a) * .95 && Math.min(...b.map(s => s.r)) >= Math.min(...a.map(s => s.r)) }
 function fullSuggest(id, ctx) {
   const lift = LIFT[id], home = ctx.place === 'home' ? own(lift, ctx.profile) : null, h = history(ctx.workouts.filter(w => !w.light), id), easy = lightDay(h), last = easy ? h.at(-2) : h.at(-1)
-  const { lo, hi } = lift
+  const { lo, hi } = range(id, ctx)
   if (!last) {
     if (lift.unit === 'bw') return { w: 0, r: Math.round((lo + hi) / 2), why: 'First time. Stop 2 reps before you would fail.', first: true }
     if (lift.unit === 'assist') return { w: 60, r: lo, why: 'First time. This number is the help you get, so lower is harder.', first: true }
     const g = predict(id, ctx); if (!g) return { w: fit(lift, 0, home), r: lo, why: 'First time. Start light and add weight until it feels like work.', first: true }
-    const w = fit(lift, g.max / (1 + (lo + 3) / 30) * .9, home)
-    return { w, r: Math.max(lo, Math.min(Math.round((lo + hi) / 2), Math.floor(30 * (g.max / Math.max(w, 1) - 1) - 3))), why: `Starting guess from ${g.from}, set a little light. Change it if it feels wrong.`, first: true }
+    const k = aim(ctx), top = g.max * k, w = fit(lift, top / (1 + (lo + 3) / 30) * .9, home), src = g.src && history(ctx.workouts, g.src).slice(-3).sort((a, b) => best(b.sets) - best(a.sets))[0], learned = k > 1.05 ? ' You usually lift more than I guess, so I went a bit higher.' : k < .95 ? ' You usually lift less than I guess, so I went a bit lower.' : ''
+    return { w, r: Math.max(lo, Math.min(Math.round((lo + hi) / 2), Math.floor(30 * (top / Math.max(w, 1) - 1) - 3))), kind: 'guess', why: `${src ? `First time here. On ${LIFT[g.src].name.toLowerCase()} you did ${said(src.sets)}. My guess for this one is ${w} lb, a little light to be safe.` : `My guess from ${g.from}, a little light to be safe.`}${learned}`, first: true }
   }
   const did = lift.unit === 'bw' ? last.sets : work(last.sets), w = did[0].w, reps = did.map(s => s.r), low = Math.min(...reps), gap = between(last.d, ctx.today), left = did.at(-1).left
   if (lift.unit === 'bw') return { w: 0, r: low >= hi ? low + 1 : low + 1, why: low >= hi ? 'You passed the top of the range. Slow the way down or move to a harder version.' : `You got ${reps.join(', ')} last time. Beat your lowest set by one.` }
@@ -120,13 +169,15 @@ function fullSuggest(id, ctx) {
   if (healed && WEIGHTED.has(lift.unit)) return { w: fit(lift, w * .9, home), r: lo, why: `First time back since your ${bodyPart(healed[0])} hurt. Start a little lighter.` }
   // A close cousin done lately, like a close grip pulldown, means the muscle never had time off.
   const kept = gap > 21 && gap <= 60 && LIFTS.some(l => l.g === lift.g && l.id !== id && history(ctx.workouts, l.id).some(x => between(x.d, ctx.today) <= 21))
-  if (gap > 21 && !kept) return { w: lift.unit === 'assist' ? w + 10 : fit(lift, w * .9, home), r: lo, why: `It has been ${gap} days. Come back a little lighter.` }
+  if (gap > 21 && !kept) return { w: lift.unit === 'assist' ? w + 10 : fit(lift, w * .9, home), r: lo, kind: 'gap', was: w, why: `It has been ${gap} days. Come back a little lighter.` }
   if (home?.length && !home.includes(w)) { const g = fit(lift, w, home), max = Math.max(...did.map(s => e1rm(s.w, s.r))); return { w: g, r: Math.max(lo, Math.min(hi + 5, Math.floor(30 * (max / g - 1)) - 2)), why: `You used ${w} lb last time. This is the closest you have at home.` } }
   if (lift.unit === 'assist') return low >= hi ? { w: Math.max(0, w - 10), r: lo, why: 'You hit every rep, so take 10 lb of help away.' } : { w, r: Math.min(hi, low + 1), why: `Last time: ${reps.join(', ')}. Add a rep.` }
   if (WEIGHTED.has(lift.unit) && low < hi && stuck(h)) return { w: fit(lift, w * .85, home), r: hi, stuck: true, why: `No change in ${Math.round(between(h.at(-4).d, last.d) / 7)} weeks. Go lighter for more reps, then build back up past ${w} lb.` }
   if (low >= hi || (low >= lo && left >= 3)) {
-    const next = home?.length && ['db', 'db1', 'kb'].includes(lift.unit) ? [...home].sort((a, b) => a - b).find(x => x > w) : w + step(lift, w)
-    if (next) return { w: next, r: lo, up: true, why: low >= hi ? `You got ${reps.join(', ')} at ${w} lb. Time to go up.` : `Your last set was easy at ${w} lb. Time to go up.` }
+    const next = home?.length && ['db', 'db1', 'kb'].includes(lift.unit) ? [...home].sort((a, b) => a - b).find(x => x > w) : w + jump(lift, w, ctx)
+    const no = ctx.prefs?.say?.[id]?.no || 0
+    if (next && no >= 2) return { w, r: Math.min(hi, low + 1), kind: 'wait', low, why: `You did ${reps.join(', ')} at ${w} lb. You've stayed here the last ${no} times, so I'll keep it until you say you're ready.` }
+    if (next) return { w: next, r: lo, up: true, kind: 'up', was: w, low: Math.min(hi, low), why: low >= hi ? `You got ${reps.join(', ')} at ${w} lb. Time to go up.` : `Your last set was easy at ${w} lb. Time to go up.` }
     return { w, r: low + 1, why: 'This is your heaviest weight at home. Keep adding reps and slow the way down.' }
   }
   const n = ctx.prefs?.nudge?.[id]
@@ -134,14 +185,7 @@ function fullSuggest(id, ctx) {
   const prev = h.at(-2)
   if (low < lo && prev && Math.min(...work(prev.sets).map(s => s.r)) < lo && work(prev.sets)[0].w === w) return { w: Math.max(fit(lift, w * .9, home), ...(home ? [] : h.flatMap(x => x.sets.map(s => s.w)).filter(x => x < w && x >= w * .8))), r: lo, why: 'Two tough sessions in a row here. Drop a little and build back up.' }
   if (easy) return { w, r: Math.max(lo, Math.min(hi, low + 1)), why: `Last time was a light day. Before that you did ${reps.join(', ')} at ${w} lb.` }
-  return { w, r: Math.max(lo, Math.min(hi, low + 1)), why: `Last time: ${reps.join(', ')} at ${w} lb. Add a rep.` }
-}
-/** Lifts that are far behind or ahead of the rest. */
-export function balance(ctx) {
-  const all = LIFTS.filter(l => l.r).map(l => ({ l, h: history(ctx.workouts, l.id).slice(-3) })).filter(x => x.h.length)
-  if (all.length < 4) return []
-  const rows = all.map(({ l, h }) => ({ l, max: Math.max(...h.map(x => best(x.sets))) })), idx = rows.map(x => x.max / x.l.r).sort((a, b) => a - b), mid = idx[idx.length >> 1]
-  return rows.map(x => ({ ...x, pct: x.max / x.l.r / mid, expect: Math.round(mid * x.l.r / 5) * 5 })).filter(x => x.pct < .78 || x.pct > 1.3).sort((a, b) => a.pct - b.pct)
+  return { w, r: Math.max(lo, Math.min(hi, low + 1)), kind: 'hold', low, left, why: `Last time: ${reps.join(', ')} at ${w} lb. Add a rep.` }
 }
 /** Lifts in today's workout that don't match the rest of this person's lifts: `up` could go heavier, `form` is oddly heavy. One of each at most. */
 export function nudges(s, ctx) {
@@ -159,13 +203,13 @@ export function nudges(s, ctx) {
   const odd = new Set(all.filter(x => x.max / x.l.r > half(x) * 1.3)), up = [], form = []
   for (const i of s.items) {
     const me = all.find(x => x.l.id === i.lift), n = ctx.prefs?.nudge?.[i.lift]; if (!me || me.h.length < 2 || sore.includes(i.lift)) continue
-    const g = fullSuggest(i.lift, ctx), last = work(me.h.at(-1).sets), missed = Math.min(...last.map(x => x.r)) < me.l.lo
+    const g = fullSuggest(i.lift, ctx), last = work(me.h.at(-1).sets), { lo } = range(i.lift, ctx), missed = Math.min(...last.map(x => x.r)) < lo
     if (n && between(n.d, ctx.today) < (n.a === 'up' && !missed ? 14 : n.a === 'good' ? 42 : 28)) continue
     let { peers, pct } = rate(me, all); if (pct < 1) ({ peers, pct } = rate(me, all.filter(x => !odd.has(x)))); if (!pct) continue
     const from = [...peers].sort((a, b) => b.k - a.k).filter(p => pct < 1 ? p.idx > me.max / me.l.r : p.idx < me.max / me.l.r).slice(0, 2).map(p => p.l.id)
     if (pct < .78 && !g.up && !g.stuck && !missed && g.w >= last[0].w && from.length) {
-      const st = step(me.l, g.w); let w = g.w + st; while (w + st <= g.w * 1.12 && e1rm(w + st, me.l.lo) <= me.max * 1.05) w += st
-      if (e1rm(w, me.l.lo) <= me.max * 1.08) up.push({ lift: i.lift, w, now: g.w, from, pct })
+      const st = jump(me.l, g.w, ctx); let w = g.w + st; while (w + st <= g.w * 1.12 && e1rm(w + st, lo) <= me.max * 1.05) w += st
+      if (e1rm(w, lo) <= me.max * 1.08) up.push({ lift: i.lift, w, now: g.w, from, pct })
     } else if (pct > 1.3 && odd.has(me) && from.length) form.push({ lift: i.lift, w: fit(me.l, g.w * .9), now: g.w, from, pct })
   }
   return { up: up.sort((a, b) => a.pct - b.pct)[0], form: form.sort((a, b) => b.pct - a.pct)[0] }
@@ -198,8 +242,8 @@ export function volume(workouts, from, to) {
 /* ---------- plans ---------- */
 // Star: a main lift that stays put so progress can be compared.
 const PLAN = {
-  A: { name: 'Push', place: 'gym', slots: 'press*3 squat*3 incline*3 quads3 sidedelt3 triceps2 calves3' },
-  B: { name: 'Pull', place: 'gym', slots: 'hinge*3 pulldown*3 row*3 hams3 biceps3 reardelt2 abs2' },
+  A: { name: 'Push', place: 'gym', slots: 'press*3 squat*3 incline*3 quads3 sidedelt4 triceps2 calves4' },
+  B: { name: 'Pull', place: 'gym', slots: 'hinge*3 pulldown*3 row*3 hams3 biceps3 reardelt3 abs4' },
   C: { name: 'Full body', place: 'gym', slots: 'squat3 ohp*3 pulldown3 glutes3 fly3 biceps2 triceps2' },
   arms: { name: 'Arms and shoulders', place: 'home', slots: 'sidedelt3 biceps3 triceps3 ohp3 calves3 reardelt2 abs2' },
   circuit: { name: 'Kettlebell circuit', place: 'home', circuit: true, slots: 'swing3 squat3 row3 ohp3 press3 carry3' },
@@ -341,13 +385,19 @@ export function base(plan, ctx) {
   if (ctx.prefs.plans?.[plan]) return mine(plan, ctx)
   if (isHomeGym(plan)) return atHome(plan, ctx)
   const count = { 20: 3, 30: 4, 45: 5, 60: 6, 75: 7 }[Math.max(ctx.time || 0, ctx.profile.minutes || 60)] || 6, seen = ctx.workouts.filter(w => w.done).length, items = []
+  const time = ctx.time || ctx.profile.minutes || 60, room = (l, n) => minutes({ plan, items: [...items, { lift: l.id, sets: empty(n) }] }) <= time + 2 // past the usual count, a lift goes in only if there is time for it
   for (const s of slotsOf(plan)) {
-    if (items.length >= count && !PLAN[plan].circuit) break
     const l = liftFor(s, plan, ctx); if (!l || items.some(i => i.lift === l.id)) continue
-    const sets = seen < 4 && !s.main && !PLAN[plan].circuit ? Math.min(2, s.sets) : s.sets
-    items.push({ slot: s.key, main: s.main, lift: l.id, sets: Array.from({ length: sets }, () => ({})) })
+    if (items.length >= count && !PLAN[plan].circuit && !(seen >= 4 && room(l, s.sets))) break
+    const sets = seen < 4 && !s.main && !PLAN[plan].circuit ? Math.min(2, s.sets) : s.sets, like = !PLAN[plan].circuit && ctx.prefs.like?.[l.id]?.sets
+    items.push({ slot: s.key, main: s.main, lift: l.id, sets: Array.from({ length: like || sets }, () => ({})) })
   }
   return { plan, place: PLAN[plan].place, circuit: !!PLAN[plan].circuit, items }
+}
+/** Sets per muscle in a week of the plan as it stands, for the explanation of why it looks like this. */
+export function planWeek(ctx) {
+  const keys = GYM.slice(0, (ctx.profile.gymDays || 2) >= 3 ? 3 : 2), v = volume(keys.map(k => ({ d: ctx.today, items: base(k, { ...ctx, time: 0, feel: '' }).items.map(i => ({ lift: i.lift, sets: i.sets.map(() => ({ ok: 1 })) })) })), ctx.today, ctx.today)
+  return ['Chest', 'Lats', 'Upper Back', 'Side Delts', 'Rear Delts', 'Biceps', 'Triceps', 'Quads', 'Hamstrings', 'Glutes', 'Calves', 'Core'].map(m => ({ m, n: v[m] }))
 }
 /** What to do next. In a circuit you go round; otherwise you finish one lift first. */
 export function nextSet(w) {
@@ -462,15 +512,20 @@ export function ideas(p, need, hour, n = 3, skip = 0) {
 
 const TASTE = [['chicken', /chicken/], ['turkey', /turkey/], ['beef', /beef|steak|burger/], ['tuna', /tuna/], ['fish', /salmon|sushi|poke|\bfish|cod\b|tilapia/], ['shrimp', /shrimp/], ['eggs', /\beggs?\b|omelet/], ['oats', /\boats?\b|oatmeal|granola/], ['yogurt', /yogurt|parfait|chobani|fage|oikos/], ['cottage cheese', /cottage/], ['shakes', /shake|whey|protein powder|smoothie/], ['rice', /\brice\b|quinoa/], ['Mexican food', /burrito|taco|quesadilla|chipotle/], ['sandwiches', /sandwich|\bsub\b|wrap|melt/], ['tofu', /tofu|edamame/], ['soup', /soup|lentil/]]
 const likes = name => TASTE.filter(([, r]) => r.test(name.toLowerCase())).map(([k]) => k), dayNo = d => Math.round(Date.parse(d + 'T00:00:00Z') / 864e5)
-/** Ideas for today, best first. Each recipe leads only every third day, so two nights in a row differ. One of the person's own foods comes first when it fits. */
+/** Ideas for today, best first. Each recipe leads about once a week, so two nights in a row differ. One of the person's own foods comes first when it fits. */
 export function dailyIdeas(p, need, hour, foods, today) {
   const n = dayNo(today), past = foods.filter(f => f.d < today && between(f.d, today) <= 45), had = {}, own = new Map(), now = new Set(foods.filter(f => f.d === today).map(f => f.name))
   for (const f of past) { likes(f.name).forEach(k => { had[k] = (had[k] || 0) + 1 }); const o = own.get(f.name); own.set(f.name, { f: !o || f.d >= o.f.d ? f : o.f, n: (o?.n || 0) + 1 }) }
   const mix = s => [...s + today].reduce((h, c) => Math.imul(h ^ c.charCodeAt(0), 16777619) >>> 0, 2166136261) % 800 / 100
+  // Each idea leads once every six days and drops to the back the day after.
+  const turn6 = i => (((IDEAS.findIndex(x => x.name === i.name) - n) % 6) + 6) % 6
   const fits = i => 60 * i.p / i.kcal - Math.abs(i.kcal - Math.max(150, Math.min(700, need.kcal))) / 60 - (need.f < 10 ? i.f / 3 : 0) - (p.cook === 'quick' ? i.min / 4 : 0)
   const all = ideas(p, need, hour, 99).filter(i => !now.has(i.name)).map(i => { const k = likes(i.name).sort((a, b) => (had[b] || 0) - (had[a] || 0))[0], c = had[k] || 0
-    return { ...i, like: c >= 3 ? k : '', s: fits(i) + Math.min(5, c) * 4 + mix(i.name) + ((IDEAS.findIndex(x => x.name === i.name) + n) % 3 ? 0 : 60) } }).sort((a, b) => b.s - a.s)
+    return { ...i, like: c >= 3 ? k : '', s: fits(i) + Math.min(5, c) * 4 + mix(i.name) + (5 - turn6(i)) * 60 } }).sort((a, b) => b.s - a.s)
   // A real source of protein that still fits today. With only one of these it shows every other day.
+  // One of the first three is always a less obvious one, a different one each day.
+  const h = all.find(i => i.hack && !turn6(i))
+  if (h && !all.slice(0, 2).some(i => i.hack)) { all.splice(all.indexOf(h), 1); all.splice(1, 0, h) }
   const mine = [...own.values()].filter(({ f }) => f.kcal >= 80 && f.p * 4 / f.kcal >= .15).sort((a, b) => a.f.name < b.f.name ? -1 : 1), turn = n % Math.max(2, mine.length), pick = mine[turn]
   return pick && !now.has(pick.f.name) && pick.f.kcal <= need.kcal + 100 && !all.some(i => i.name === pick.f.name) ? [{ ...pick.f, own: pick.n }, ...all] : all
 }

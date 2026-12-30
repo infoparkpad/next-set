@@ -158,5 +158,31 @@ test('steps are read however the iPhone writes them', async () => {
     const c = lat(['2026-12-15', 15, 10, 10, 10]), r = w => E.repsAt('dumbbell-lateral-raise', w, c); assert.equal(E.LIFT['cable-low-single-arm-lateral-raise'].hi, 12); assert.ok(E.suggest('cable-low-single-arm-lateral-raise', c).r <= 10); assert.ok(r(15).r > r(17.5).r); assert.ok(r(25).heavy && !r(15).heavy); assert.equal(r(5).r, 12); assert.equal(E.repsAt('pull-ups', 0, c), null)
     assert.ok(E.repsAt('dumbbell-lateral-raise', 15, c, [{ ok: 1, w: 20, r: 12, left: 2 }]).r > r(15).r)
   })
+  test('it explains, offers a step up, and learns from the answer', () => {
+    const id = 'dumbbell-lateral-raise', cable = 'cable-low-single-arm-lateral-raise', one = (...r) => lat(['2026-12-15', 15, ...r]), say = (c, x) => ({ ...c, prefs: { ...c.prefs, say: { [id]: x } } })
+    const g = E.offer(cable, one(10, 10, 10)); assert.match(E.suggest(cable, one(10, 10, 10)).why, /dumbbell lateral raise you did 3 × 10 at 15 lb/); assert.ok(g.less.w < g.same.w && g.same.w < g.more.w && g.more.r <= g.same.r)
+    const up = E.offer(id, one(12, 12, 12)); assert.deepEqual([up.less.w, up.same.w], [15, 20]); assert.equal(E.offer(id, one(8, 8, 8)), null); assert.equal(E.offer(id, one(11, 11, 11)), null); assert.equal(E.offer(id, lat(['2026-12-10', 12.5, 12, 12, 12], ['2026-12-15', 15, 11, 11, 11])).more.w, 17.5)
+    assert.equal(E.suggest(id, say(one(12, 12, 12), { a: 'less', w: 15, r: 12, d: T, no: 1 })).w, 15); assert.equal(E.offer(id, say(one(12, 12, 12), { a: 'less', w: 15, r: 12, d: T, no: 1 })), null)
+    const twice = say(one(12, 12, 12), { a: 'less', w: 15, r: 12, d: '2026-12-15', no: 2 }); assert.equal(E.suggest(id, twice).w, 15); assert.equal(E.offer(id, twice).more.w, 20)
+    assert.equal(E.offer(id, { ...one(12, 12, 12), feel: 'low' }), null); assert.equal(E.offer('pull-ups', one(12)), null)
+  })
+  test('your own rep range wins, then your habit, then the usual', () => {
+    const id = 'dumbbell-lateral-raise', c = lat(['2026-12-01', 15, 10, 10, 10]), h = lat(['2026-12-08', 10, 16, 16, 15], ['2026-12-12', 10, 16, 15, 15], ['2026-12-15', 10, 16, 16, 16]); assert.deepEqual(E.range(id, c), { lo: 8, hi: 12 }); assert.equal(E.range(id, h).by, 'habit'); assert.ok(E.range(id, h).hi >= 16)
+    assert.deepEqual(E.range(id, { ...h, prefs: { like: { [id]: { reps: [5, 8] } } } }), { lo: 5, hi: 8, by: 'you' }); assert.equal(E.range(id, lat(['2026-12-08', 15, 10, 10], ['2026-12-12', 10, 16, 15], ['2026-12-15', 10, 16, 16])).by, undefined)
+  })
+  test('guesses move toward what you really lift, and following them changes nothing', () => {
+    const w = (d, lift, w, r, left, guess) => ({ ...wk(d, [[lift, w, r]]), items: [{ lift, guess, sets: [{ w, r, left, ok: 1 }] }] }), G = E.e1rm(10, 10, 1), two = (a, b, l) => cx([w('2026-12-08', 'dumbbell-curl', a, b, l, G), w('2026-12-12', 'cable-pec-fly', a, b, l, G)])
+    assert.equal(E.aim(two(10, 10, null)), 1); assert.ok(E.aim(two(12.5, 10, 1)) > 1.1); assert.ok(E.aim(two(7.5, 10, 1)) < .9); assert.equal(E.aim(cx([w('2026-12-08', 'dumbbell-curl', 15, 10, 1, G)])), 1)
+  })
+  test('between sets, easy offers more and too hard offers less', () => {
+    const id = 'dumbbell-lateral-raise', c = lat(['2026-12-15', 15, 10, 10, 10]), n = (w, r, left) => E.nextStep(id, [{ ok: 1, w, r, left }], c); assert.equal(n(15, 12, 3).w, 20); assert.equal(n(15, 5, 0).w, 10); assert.equal(n(15, 10, 1), null)
+  })
+  test('an hour, twice a week, gives every muscle at least 4 sets, glutes aside', () => {
+    const old = Array.from({ length: 4 }, (_, i) => wk(`2026-10-0${i + 1}`, [['barbell-bench-press', 135, 8]])), c = m => cx(old, { profile: { ...P, gymDays: 2, minutes: m }, time: 0, feel: '' }); assert.deepEqual(E.planWeek(c(60)).filter(x => x.n < 4).map(x => x.m), ['Glutes']); for (const k of ['A', 'B']) for (const m of [45, 60, 75]) assert.ok(E.minutes(E.base(k, c(m))) <= m + 3, `${k} ${m}`)
+  })
+  test('one of the first three ideas is a less obvious one, and it changes', () => {
+    const p = { access: ['kitchen', 'microwave'], avoid: [], cook: 'quick' }, need = { kcal: 900, p: 60, f: 30 }, seen = new Set(); for (let i = 1; i <= 9; i++) { const h = E.dailyIdeas(p, need, 18, [], `2026-12-0${i}`).slice(0, 3).filter(x => x.hack); assert.ok(h.length); h.forEach(x => seen.add(x.name)) } assert.ok(seen.size >= 5)
+    assert.ok(E.dailyIdeas({ ...p, avoid: ['dairy', 'gluten'] }, need, 18, [], T).every(i => !i.has.includes('dairy')))
+  })
   test('time off one version of a lift is not time off when a close cousin was done', () => { const a = wk('2026-12-01', [['lat-pulldown', 115, 10, 10, 10]]), b = wk('2026-12-15', [['neutral-grip-lat-pulldown', 120, 8, 8, 8]]); assert.ok(E.suggest('lat-pulldown', cx([a])).w < 115); assert.ok(E.suggest('lat-pulldown', cx([a, b])).w >= 115) })
 }
