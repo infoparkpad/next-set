@@ -20,10 +20,12 @@ const setProfile = o => S.put('profile', 'profile', { ...profile(), ...o })
 
 /* ---------- pieces ---------- */
 let toastT
-function toast(text, undo) { toastEl.innerHTML = `<span>${esc(text)}</span>${undo ? '<button>Undo</button>' : ''}`; toastEl.hidden = false; if (undo) toastEl.querySelector('button').onclick = () => { undo(); toastEl.hidden = true; render() }; clearTimeout(toastT); toastT = setTimeout(() => toastEl.hidden = true, 5000) }
+// An open sheet covers and blocks everything outside it, so the message has to sit inside the sheet to be seen and tapped.
+const holdToast = () => (sheet.open ? sheet : document.body).append(toastEl)
+function toast(text, undo) { toastEl.innerHTML = `<span>${esc(text)}</span>${undo ? '<button>Undo</button>' : ''}`; toastEl.hidden = false; holdToast(); if (undo) toastEl.querySelector('button').onclick = () => { undo(); toastEl.hidden = true; render() }; clearTimeout(toastT); toastT = setTimeout(() => toastEl.hidden = true, 5000) }
 let onClose = null
-function open(html, closing) { onClose?.(); onClose = closing || null; sheet.innerHTML = `<button class="ico x" data-a="close" aria-label="Close">${I.x}</button>${html}`; if (!sheet.open) sheet.showModal(); sheet.scrollTop = 0 }
-sheet.addEventListener('close', () => { onClose?.(); onClose = null; sheet.innerHTML = ''; if (profile() && !ui.lift && !ui.draft && ui.tab !== 'food') render(); else mount() })
+function open(html, closing) { onClose?.(); onClose = closing || null; sheet.innerHTML = `<button class="ico x" data-a="close" aria-label="Close">${I.x}</button>${html}`; if (!sheet.open) sheet.showModal(); holdToast(); sheet.scrollTop = 0 }
+sheet.addEventListener('close', () => { onClose?.(); onClose = null; sheet.innerHTML = ''; holdToast(); if (profile() && !ui.lift && !ui.draft && ui.tab !== 'food') render(); else mount() })
 sheet.addEventListener('click', e => { if (e.target === sheet) sheet.close() })
 const chips = (name, opts, on, many) => `<div class="chips" data-chips="${name}"${many ? ' data-many' : ''}>${opts.map(([v, t]) => `<button type="button" data-v="${v}" aria-pressed="${many ? (on || []).includes(v) : on === v}">${t}</button>`).join('')}</div>`
 const picked = (root, name) => { const c = root.querySelector(`[data-chips="${name}"]`); const v = [...c.querySelectorAll('[aria-pressed=true]')].map(b => b.dataset.v); return 'many' in c.dataset ? v : v[0] }
@@ -527,8 +529,8 @@ async function stepSetup() {
     const url = `${S.API.url}/functions/v1/steps?k=${await S.stepKey()}&n=`; ui.copy = { url }
     open(`<h2>Turn on steps</h2><p>One thing to copy, then two actions to add in Apple's Shortcuts app. This page stays the same if you go back and forth.</p>
     <h3>1. Copy your address</h3><p>It's private to you.</p><button class="wide" data-a="copytext:url">Copy my address</button>
-    <h3 style="margin-top:20px">2. Pick when it runs</h3><button class="wide" data-a="shortcuts" style="margin-bottom:10px">Open Shortcuts</button><ul><li>Tap <b>Automation</b> at the bottom, then <b>+</b>.</li><li>Tap <b>App</b> and choose one you open a lot, like Messages or Instagram.</li><li>Pick <b>Run Immediately</b>, tap <b>Next</b>, then <b>New Blank Automation</b>.</li></ul>
-    <h3 style="margin-top:20px">3. Add two actions</h3><ul><li>Search <b>Find Health Samples</b>. Set the type to <b>Steps</b>, add the filter <b>Start Date is today</b>, and set Group by to <b>Day</b>.</li><li>Search <b>Get Contents of URL</b>. Paste your address, and with the cursor still at the end, tap <b>Health Samples</b> above the keyboard.</li></ul>
+    <h3 style="margin-top:20px">2. Make a shortcut</h3><button class="wide" data-a="shortcuts" style="margin-bottom:10px">Open Shortcuts</button><ul><li>Tap <b>+</b>.</li><li>Search <b>Find Health Samples</b> and add it. Set the type to <b>Steps</b>, add the filter <b>Start Date is today</b>, and set Group by to <b>Day</b>.</li><li>Search <b>Get Contents of URL</b> and add it. Paste your address, and with the cursor still at the end, tap <b>Health Samples</b> above the keyboard.</li></ul>
+    <h3 style="margin-top:20px">3. Make it run on its own</h3><ul><li>In the same list of actions, open <b>Automation</b> and add <b>App</b>.</li><li>Choose an app you open a lot, like Messages, and set it to run when it's <b>opened</b>.</li><li>If it has an on switch, turn it on. If it asks, choose <b>Run Immediately</b>.</li></ul><details><summary style="min-height:44px;display:flex;align-items:center;font-weight:600;color:var(--act)">Shortcuts has an Automation tab at the bottom?</summary><p>That's iOS 26 or older. Finish step 2, then tap <b>Automation</b>, <b>+</b>, <b>App</b>, choose an app and <b>Run Immediately</b>. Then pick the shortcut you just made.</p></details>
     <h3 style="margin-top:20px">4. Try it</h3><p>Press play at the bottom and allow what it asks. It should say "Saved" and your steps.</p><button class="go wide" data-a="stepcheck">Check if it worked</button><p id="stepmsg" role="status" style="margin-top:12px"></p><details><summary style="min-height:44px;display:flex;align-items:center;font-weight:600;color:var(--act)">Can't copy? Show the address</summary><code>${esc(url)}</code></details><p class="mute">The address can only add steps. It can't see anything else.</p>`)
   } catch (e) { console.error(e); open("<h2>That didn't work</h2><p>Check your signal and try again.</p>") }
 }
@@ -603,7 +605,7 @@ const A = {
   boxsize: () => { const n = num($('#boxoz').value) || snap().res.box.oz, s = snap(); s.v.size = `${n} oz`; guessFood(sheet.querySelector('[data-a=boxsize]')) },
   keyoff: () => { localStorage.removeItem('gemini-key'); localStorage.removeItem('gemini-model'); settings() }, keyset: () => keySheet(),
   byhand: () => { ui.copy = { ask: ASK }; open(`<h2>Ask Claude in a chat</h2><p>Send Claude a photo of your plate with this message:</p><code>${ASK}</code><button class="wide" data-a="copytext:ask">Copy message</button><p style="margin-top:14px">Then paste the reply into the search box here. Photo estimates often come out low, so mention oil, butter and sauces.</p>`) },
-  copytext: async k => { try { await navigator.clipboard.writeText(ui.copy[k]); toast('Copied') } catch { toast('Press and hold the text to copy it') } },
+  copytext: async k => { const b = ui.btn; try { await navigator.clipboard.writeText(ui.copy[k]); if (b) { const was = b.textContent; if (was !== 'Copied') { b.textContent = 'Copied'; b.classList.add('done'); setTimeout(() => { b.textContent = was; b.classList.remove('done') }, 2500) } } } catch { sheet.querySelectorAll('details').forEach(d => { d.open = true }); toast('Press and hold the text to copy it') } },
   quick: i => { eat(quick[i]); render() }, pickfood: i => amountSheet(found[i]), editfood: id => { const f = S.get(id), x = f.x || 1; amountSheet({ name: f.name, per: f.per, kcal: f.kcal / x, p: f.p / x, c: f.c / x, f: f.f / x }, f) },
   dx: d => { ui.x = Math.max(.25, (num($('#x').value) ?? ui.x) + d * (ui.x < 1 || (ui.x === 1 && d < 0) ? .25 : .5)); $('#x').value = ui.x; xsum() },
   addfood: () => { const meal = +picked(sheet, 'meal'), f = ui.f, x = ui.x = num($('#x').value) || 1, e = ui.edit; if (e) S.put('food', e.id, { ...e, x, meal, kcal: Math.round(f.kcal * x), p: Math.round(f.p * x), c: Math.round(f.c * x), f: Math.round(f.f * x) }); else eat(f, x, meal); sheet.close(); render() },
@@ -632,7 +634,7 @@ const A = {
 }
 document.addEventListener('click', e => {
   const c = e.target.closest('[data-chips] button'); if (c) { const box = c.parentNode; if ('many' in box.dataset) c.setAttribute('aria-pressed', c.getAttribute('aria-pressed') !== 'true'); else box.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', b === c)); return }
-  const b = e.target.closest('[data-a]'); if (!b) return; const [a, ...args] = b.dataset.a.split(':'); A[a]?.(...args)
+  const b = e.target.closest('[data-a]'); if (!b) return; const [a, ...args] = b.dataset.a.split(':'); ui.btn = b; A[a]?.(...args)
 })
 document.addEventListener('input', e => { if (e.target.id === 'q') { clearTimeout(ui.qt); ui.qt = setTimeout(() => { const q = $('#q'); if (q) $('#res').innerHTML = results(q.value) }, 90) } if (e.target.dataset.g) { snap().res.items[e.target.dataset.g].g = Math.min(5000, Math.max(0, num(e.target.value) || 0)); gsum() } if (e.target.id === 'x') { ui.x = num(e.target.value) || 0; xsum() } })
 document.addEventListener('change', async e => {
@@ -673,3 +675,4 @@ const counted = countShots()
 await S.open(() => { if (!typing() && !(ui.draft && Object.keys(ui.draft).length)) { if (profile() && ui.draft) ui.draft = null; render() } })
 await counted; render(); if ('serviceWorker' in navigator) { const had = navigator.serviceWorker.controller; navigator.serviceWorker.register('sw.js'); navigator.serviceWorker.addEventListener('controllerchange', () => { if (had && !typing() && !sheet.open && !ui.lift && !ui.draft) location.reload() }) }
 setInterval(maybeWater, 30000); setTimeout(maybeWater, 1500); document.addEventListener('visibilitychange', () => { if (!document.hidden) setTimeout(maybeWater, 800) })
+document.addEventListener('touchstart', () => {}, { passive: true }) // iPhones only show a pressed button when something listens for touches
