@@ -93,8 +93,10 @@ async function ask(m, key, body, signal, live) {
   } catch (e) { return { status: 0, why: e.message } }
 }
 /** Asks the best model first. If it hasn't finished after a while, a quicker one starts alongside it, and the first good answer wins. */
-export async function guess({ key, pics, facts, last, signal, step = 20000, limit = 100000, live = () => {} }) {
-  const contents = [{ role: 'user', parts: [...pics.map(p => ({ inlineData: { mimeType: 'image/jpeg', data: p.data } })), { text: prompt(facts, pics.length) }] }], json = { responseMimeType: 'application/json' }
+export const guess = o => look({ ...o, text: prompt(o.facts, o.pics.length), read: clean, kept: 'Your photos are still here, so tap Guess it again.' })
+/** Sends pictures and a question, and hands the answer to `read`, which throws when it makes no sense. */
+export async function look({ key, pics, text, read, kept, last, signal, step = 20000, limit = 100000, live = () => {} }) {
+  const contents = [{ role: 'user', parts: [...pics.map(p => ({ inlineData: { mimeType: 'image/jpeg', data: p.data } })), { text }] }], json = { responseMimeType: 'application/json' }
   const body = level => JSON.stringify({ contents, generationConfig: { ...json, mediaResolution: 'MEDIA_RESOLUTION_HIGH', thinkingConfig: { thinkingLevel: level, includeThoughts: true } } }), plain = JSON.stringify({ contents, generationConfig: json })
   const ctl = new AbortController(), stop = () => ctl.abort(); signal?.addEventListener('abort', stop); if (signal?.aborted) stop()
   let names, slow; try { names = await Promise.race([models(key, ctl.signal), new Promise((_, no) => { slow = setTimeout(() => no(Error('slow list')), step / 2) })]) } catch (e) { if (e.key || signal?.aborted) { signal?.removeEventListener('abort', stop); throw e } names = [last, 'gemini-flash-latest', 'gemini-flash-lite-latest'].filter(Boolean) } finally { clearTimeout(slow) }
@@ -106,15 +108,15 @@ export async function guess({ key, pics, facts, last, signal, step = 20000, limi
       const fail = () => {
         const code = ` (Code ${[...new Set([...seen, ...Object.values(how).map(x => 'slow ' + x)])].join(', ') || 'none'})`
         if (count(429)) return lose(new Oops('No free guesses left right now. Wait a minute. If it still says this, try tomorrow.'))
-        if (globalThis.navigator?.onLine === false) return lose(new Oops("You're offline. Your photos are still here, so try again when you have signal."))
-        lose(new Oops((count(0) || !seen.length ? "Google didn't answer in time. Your photos are still here, so tap Guess it again." : 'Google is busy right now. Your photos are still here, so try again in a minute.') + code))
+        if (globalThis.navigator?.onLine === false) return lose(new Oops("You're offline. Try again when you have signal."))
+        lose(new Oops((count(0) || !seen.length ? "Google didn't answer in time. " + kept : 'Google is busy right now. Wait a minute. ' + kept) + code))
       }
       const go = async () => {
         clearTimeout(nudge); if (next >= line.length) return busy || fail(); nudge = setTimeout(go, step)
         const m = line[next++], first = next === 1; busy++; how[m] = 0; const talk = n => { if (n > how[m]) { how[m] = n; live(n) } }
         let r = await ask(m, key, body(first ? 'MEDIUM' : 'LOW'), ctl.signal, talk); if (r.status === 400 && !badKey(r)) r = await ask(m, key, plain, ctl.signal, talk)
         busy--; if (ctl.signal.aborted) return; delete how[m]
-        if (r.text) try { return win({ res: clean(r.text), model: m }) } catch { r.status = 'garbled' }
+        if (r.text) try { return win({ res: read(r.text), model: m }) } catch { r.status = 'garbled' }
         if (r.blocked) return lose(new Oops("It wouldn't answer for that picture. Try another one."))
         if (badKey({ status: r.status, why: r.why || '' })) return lose(Object.assign(new Oops("Google didn't accept your key. Add it again."), { key: true }))
         seen.push(r.status); console.warn('guess', m, r.status, (r.why || '').slice(0, 200)); go()
@@ -124,9 +126,9 @@ export async function guess({ key, pics, facts, last, signal, step = 20000, limi
   } finally { clearTimeout(nudge); clearTimeout(over); signal?.removeEventListener('abort', stop); stop() }
 }
 /** Shrinks a photo so it sends fast on a phone signal. */
-export async function shrink(file) {
+export async function shrink(file, max = 1600) {
   const url = URL.createObjectURL(file), im = new Image()
   try { im.src = url; await im.decode() } catch { throw new Oops("That picture didn't open. Try another one.") } finally { URL.revokeObjectURL(url) }
-  const k = Math.min(1, 1600 / Math.max(im.naturalWidth, im.naturalHeight)), c = document.createElement('canvas'); c.width = Math.round(im.naturalWidth * k); c.height = Math.round(im.naturalHeight * k); c.getContext('2d').drawImage(im, 0, 0, c.width, c.height)
+  const k = Math.min(1, max / Math.max(im.naturalWidth, im.naturalHeight)), c = document.createElement('canvas'); c.width = Math.round(im.naturalWidth * k); c.height = Math.round(im.naturalHeight * k); c.getContext('2d').drawImage(im, 0, 0, c.width, c.height)
   const src = c.toDataURL('image/jpeg', .86); return { src, data: src.slice(src.indexOf(',') + 1) }
 }

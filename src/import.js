@@ -1,9 +1,9 @@
 // Turns text from a screenshot, a note, or an app export into workouts. Nothing here saves; the person checks it first.
 import { LIFTS } from './lifts.js'
-const ALIAS = [[/\b(rdl|romanian)\b.*(dumbbell|db)|(dumbbell|db).*\b(rdl|romanian)\b/, 'deficit-dumbbell-romanian-deadlift'], [/(kettlebell|kb).*(rdl|romanian)/, 'kettlebell-romanian-deadlift'], [/\brdl\b|romanian/, 'barbell-romanian-deadlift'], [/trap ?bar|hex ?bar/, 'trap-bar-deadlift'],
+const ALIAS = [[/zottman|zotman|^ez( bar)? curl|^barbell curl|(one|single|1) arm.*tricep/, null], [/\b(rdl|romanian)\b.*(dumbbell|db)|(dumbbell|db).*\b(rdl|romanian)\b/, 'deficit-dumbbell-romanian-deadlift'], [/(kettlebell|kb).*(rdl|romanian)/, 'kettlebell-romanian-deadlift'], [/\brdl\b|romanian/, 'barbell-romanian-deadlift'], [/trap ?bar|hex ?bar/, 'trap-bar-deadlift'],
   [/^(barbell |bb )?(ohp|military press|overhead press|standing press|strict press)( barbell)?$/, 'barbell-overhead-press'], [/(dumbbell|db).*(shoulder|overhead|military) press|(shoulder|overhead) press.*(dumbbell|db)/, 'dumbbell-seated-overhead-press'], [/^(seated )?shoulder press|shoulder press.*machine/, 'machine-plate-loaded-front-military-press'],
   [/skull|lying tricep/, 'ez-bar-skullcrusher'], [/(tricep|rope|cable).*push ?down|push ?down/, 'cable-rope-pushdown'], [/overhead (tri|rope|cable|ext)|(tri|cable).*overhead/, 'cable-rope-overhead-tricep-extension'], [/assist.*(pull|chin) ?up|(pull|chin) ?up.*assist/, 'machine-assisted-pull-up'], [/(chin|pull) ?ups?/, 'pull-ups'],
-  [/(lat|wide|cable).*pull ?down|^pull ?down/, 'lat-pulldown'], [/close.*pull ?down|neutral.*pull ?down/, 'neutral-grip-lat-pulldown'], [/reverse.*(pec|fly machine|machine fly)|rear delt.*machine/, 'reverse-pec-deck'], [/pec ?deck|chest fly.*machine|machine.*fly|butterfly/, 'machine-pec-fly'], [/cable (fly|crossover)|chest fly.*cable/, 'cable-pec-fly'],
+  [/(close|neutral).*pull ?down|pull ?down.*(close|neutral)/, 'neutral-grip-lat-pulldown'], [/(lat|wide|cable).*pull ?down|^pull ?down/, 'lat-pulldown'], [/reverse.*(pec|fly machine|machine fly)|rear delt.*machine/, 'reverse-pec-deck'], [/pec ?deck|chest fly.*machine|machine.*fly|butterfly/, 'machine-pec-fly'], [/cable (fly|crossover)|chest fly.*cable/, 'cable-pec-fly'],
   [/lateral raise.*cable|cable.*lateral/, 'cable-low-single-arm-lateral-raise'], [/lateral raise.*machine|machine.*lateral/, 'machine-lateral-raise'], [/lateral raise|side raise/, 'dumbbell-lateral-raise'], [/face ?pull/, 'cable-rope-face-pulls'],
   [/hammer/, 'dumbbell-hammer-curl'], [/preacher.*machine/, 'machine-preacher-curl'], [/preacher/, 'ez-bar-preacher-curl'], [/incline.*curl/, 'dumbbell-incline-curl'], [/bayesian/, 'bayesian-curl'], [/(bicep|biceps|dumbbell|db) curl|^curls?$|^curl.*(dumbbell|db)|bicep curl.*(dumbbell|db)/, 'dumbbell-curl'],
   [/(seated|low|cable) (cable )?row|row.*cable/, 'machine-seated-cable-row'], [/(one|single|1).*arm.*row|(dumbbell|db) row/, 'dumbbell-single-arm-row'], [/bent ?over row|barbell row|^row.*barbell/, 'barbell-bent-over-row'], [/chest supported.*(dumbbell|db)/, 'chest-supported-dumbbell-row'], [/\bt ?bar|chest supported/, 'chest-supported-t-bar-row'],
@@ -31,6 +31,12 @@ export function readSets(line, table) {
   let s = ' ' + line.toLowerCase().replace(/[×✕✖*]/g, 'x').replace(/(x\s*\d{1,3}),(?=\d)/g, '$1, ').replace(/(\d),(\d{3})\b/g, '$1$2').replace(/(\d)\s*[o]\b/g, '$10').replace(/pounds?|lbs?\.?|\b1bs?\b/g, 'lb').replace(/kgs?|kilos?/g, 'kg') + ' '
   const out = []; let at = -1; const add = (i, n, w, r) => { if (at < 0) at = Math.max(0, i - 1); if (r > 0 && r <= 100 && (w == null || w <= 1500)) for (let k = 0; k < Math.min(n, 12); k++) out.push({ w, r }) }
   if (/^\s*(w|warm)\b/.test(s)) return { sets: [], at: 0, warm: true }
+  // Notes put the weight first in a few ways: 115 3x10, then 50, 10/10/8, then 40/45/50 x12.
+  s = s.replace(/(x\s*\d{1,3})\s*(?:-|to)\s*\d{1,3}(?!\d|\s*x)/g, '$1')
+  const all = (a, f) => a.split('/').map(f).join(', ')
+  s = s.replace(/(^|[^\d./x])(\d+(?:\.\d+)?)\s*(?:lb|s\b)?\s*(?:each)?[\s,@]+(\d{1,3}(?:\/\d{1,3})+)(?![\d/]|\s*x)/g, (m, a, w, r) => a + all(r, n => `${w}x${n}`))
+    .replace(/(^|[^\d./x])(\d+(?:\.\d+)?(?:\/\d+(?:\.\d+)?)+)\s*(?:lb)?\s*x\s*(\d{1,3})(?!\d)/g, (m, a, w, r) => a + all(w, n => `${n}x${r}`))
+    .replace(/(^|[^\d./x])(\d{1,3}(?:\.\d+)?)\s*(lb|s)?,?\s+(\d)\s*x\s*(\d{1,2})(?!\d)(?:\s*(?:-|to)\s*\d+)?(?!\s*(?:@|at)?\s*\d)/g, (m, a, w, u, n, r) => +w >= 5 ? `${a}${n}x${r} @ ${w} lb ` : m)
   s = s.replace(/\(?\b(rpe|rir)\s*:?\s*\d+(\.\d)?\)?|\d+(\.\d)?\s*(rpe|rir)\b/g, m => ' '.repeat(m.length))
   // A table row from an app: set number, last time, then today's weight and reps.
   const row = s.match(/^\s*([1-9]\d?|d|f)\s+(?:.*\s)?(\d+(?:\.\d+)?)\s*(lb|kg)?\s+(\d{1,3})\s*(?:reps)?\s*(?:\s[^\d\s]{0,3}|[^\da-z\s]{0,2})\s*$/)
@@ -60,9 +66,9 @@ export function readDate(line, today) {
   if (/^\W*yesterday\b/.test(l)) return back(1); if (/^\W*today\b/.test(l)) return back(0)
   return null
 }
-const NOISE = /^(notes?|rest|timer|add |set |sets?$|previous|volume|duration|total|time|records?|prs?|kg|lbs?|reps|weight|1rm|est|finish|cancel|save|share|edit|done|workouts?$|history|home$|profile|exercise|best set|calories|superset|repeat|like|comment|today|yesterday|warm)|^\W*$|^\d+[:.]\d\d|\b(min|mins|bpm|kcal|cal)\b\s*$/i
+const NOISE = /^(notes?|rest|timer|add |set |sets?$|previous|volume|duration|total|time|records?|prs?\b|kg|lbs?|reps|weight|1rm|est\b|finish|cancel|save|share|edit|done|workouts?$|history|home$|profile|exercise|best set|calories|superset|repeat|like|comment|today|yesterday|warm)|^\W*$|^\d+[:.]\d\d|\b(min|mins|bpm|kcal|cal)\b\s*$/i
 function tidy(ws) {
-  for (const w of ws) { const by = new Map(); w.items = w.items.filter(x => x.sets.length || x.lost).filter(x => { const k = x.lift || clean(x.name), o = by.get(k); if (!o) { by.set(k, x); return true } const a = JSON.stringify(o.sets).slice(1, -1), b = JSON.stringify(x.sets).slice(1, -1); if (a.includes(b)) return false; o.sets = b.includes(a) ? x.sets : [...o.sets, ...x.sets]; return false }) }
+  for (const w of ws) { const by = new Map(); w.items = w.items.filter(x => x.sets.length || x.lost || x.said).filter(x => { const k = x.lift || clean(x.name), o = by.get(k); if (!o) { by.set(k, x); return true } if (x.ask && !o.ask) { o.ask = x.ask; o.said = x.said } const a = JSON.stringify(o.sets).slice(1, -1), b = JSON.stringify(x.sets).slice(1, -1); if (a.includes(b)) return false; o.sets = b.includes(a) ? x.sets : [...o.sets, ...x.sets]; return false }) }
   return ws.filter(w => w.items.length)
 }
 const item = (name, sets) => ({ name: name.trim(), ...match(name), sets })
@@ -77,14 +83,32 @@ function csv(text) {
   }
   return tidy([...by.values()])
 }
+/** Whether it is a file exported from a workout app. */
+export const isTable = t => /exercise/i.test(t.slice(0, 300)) && /reps/i.test(t.slice(0, 300)) && /^[^\n]*[;,][^\n]*[;,]/.test(t)
+/** Pictures are read a few at a time, so one day can come back in pieces. */
+export function joinDays(ws) {
+  const out = []; for (const w of ws) { const o = w.d && out.find(x => x.d === w.d && (!x.name || !w.name || x.name === w.name)); if (!o) { out.push({ ...w, items: [...w.items] }); continue } o.items.push(...w.items); o.name ||= w.name; if (w.note && !o.note?.includes(w.note)) o.note = [o.note, w.note].filter(Boolean).join('. ') }
+  return tidy(out)
+}
+/** Some notes keep a whole workout in one paragraph, with a dot between lifts. This puts each lift on its own line. */
+export function unwrap(text, today) {
+  const GAP = /\s+[·•∙‧|+*«»-]\s+(?=[A-Z]|1[- ]?arm)/, NEW = /^[·•∙‧|+*«»-]\s+(?=[A-Z]|1[- ]?arm)/, lines = text.split(/\r?\n/), many = l => GAP.test(l) && /\d\s*x\s*\d|\d\/\d/i.test(l); if (lines.filter(many).length < 2) return text
+  const out = []; let buf = ''; const flush = () => { if (buf) for (const x of buf.replace(/([x\/]\s*\d{1,2}(?:\/side)?)\W{0,3}\s\W{0,2}(?=[A-Z][a-z]{2})/g, '$1 · ').split(GAP)) out.push(x.trim().replace(/^(\D*[a-z]\D*\s)(\d{1,3}(?:\/\d{1,3}){2,})$/i, (m, n, r) => n + r.split('/').map(k => k + ' reps').join(', '))); buf = '' }
+  for (const raw of lines) {
+    const l = raw.trim(), day = /^\W*(?:(?:mon|tue|wed|thu|fri|sat|sun)[a-z]*,?\s+)?(?:(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?\s+\d|20\d\d-|\d{1,2}\/\d{1,2}\b(?!\/\d{1,3}\b.*x))/i.test(l) && readDate(l, today)
+    if (!l || day) { flush(); out.push(raw); continue }
+    buf += (buf ? /[x\/]\s*\d{1,3}(\/side)?$/.test(buf) && /^[A-Z]/.test(l) ? ' · ' : ' ' : '') + (NEW.test(l) ? l.replace(NEW, '· ') : l)
+  }
+  flush(); return out.join('\n')
+}
 /** Reads any amount of text. Returns workouts: {d or null, name, items:[{name, lift or null, score, sets}]}. */
 export function readWorkouts(text, today) {
-  if (/exercise/i.test(text.slice(0, 300)) && /reps/i.test(text.slice(0, 300)) && /^[^\n]*[;,][^\n]*[;,]/.test(text)) { const c = csv(text); if (c) return c.map(w => w.d > today ? { ...w, d: null } : w) }
-  const ws = []; let w, x, names = [], page = false, table = false; const start = d => { ws.push(w = { d, name: '', items: [] }); x = null; page = false; if (d) names = [] }, name = (n, s) => { if (page) { start(w.d); w.split = true; w.guess = true } w.items.push(x = item(n, s)) }
+  if (isTable(text)) { const c = csv(text); if (c) return c.map(w => w.d > today ? { ...w, d: null } : w) }
+  text = text.split('\f').map(p => unwrap(p, today)).join('\f'); const ws = []; let w, x, names = [], page = false, table = false; const start = d => { ws.push(w = { d, name: '', items: [] }); x = null; page = false; if (d) names = [] }, name = (n, s) => { if (page) { start(w.d); w.split = true; w.guess = true } w.items.push(x = item(n, s)) }
   for (const raw of text.replace(/\f/g, '\n\f\n').split(/\r?\n/)) {
     if (raw === '\f') { page = !!w?.items.length; table = false; names = []; continue }
     const line = raw.replace(/[“”"'`~|]/g, ' ').replace(/^\s*[-•·>#]+\s*/, '').replace(/\*\*/g, '').trim(); if (!line) continue
-    const d = readDate(line, today); if (d && !/\bx\b|×/.test(line.toLowerCase().replace(/\d+\s*(lb|kg)/g, ''))) { if (!w || w.d || w.items.length) start(d); else w.d = d; continue }
+    const reps = line.match(/^(.*[a-z]{3}.*?)\d{1,3}\/\d{1,3}\/\d{1,3}\b/i), d = reps && match(reps[1].replace(/[\d,]+/g, ' ')).score >= .5 ? null : readDate(line, today); if (d && !/\bx\b|×/.test(line.toLowerCase().replace(/\d+\s*(lb|kg)/g, ''))) { if (!w || w.d || w.items.length) start(d); else w.d = d; continue }
     const best = line.replace(/×/g, 'x').match(/^(\d{1,2})\s*x\s+([a-z][^\d]{3,}?)(?:\s+(\d.*))?$/i) // "3 x Bench press  135 lb x 8" from a history list
     if (best) { if (!w) start(null); const s = best[3] ? readSets(best[3]).sets[0] : null; if (s) { name(best[2], Array.from({ length: +best[1] }, () => ({ ...s }))); x = null; names = [] } else { names = [best[2]]; x = null } continue }
     if (/\d\s*(prs?|records?)\b|\b\d+\s*h(rs?)?\s+\d+\s*m/i.test(line)) continue
@@ -108,7 +132,12 @@ export function typedSets(t) { const o = []; for (const p of t.toLowerCase().rep
 /** One workout per day, with nothing that is already saved. `rows`: [{d, name, items:[{lift, sets}]}], `saved`: finished workouts. */
 export function mergeDays(rows, saved) {
   const by = new Map(); for (const w of rows) { const o = by.get(w.d); o ? o.items.push(...w.items.map(i => ({ ...i }))) : by.set(w.d, { ...w, items: w.items.map(i => ({ ...i })) }) }
-  return tidy([...by.values()]).map(w => ({ ...w, items: w.items.filter(i => !saved.some(s => s.done && s.d === w.d && s.items.some(x => x.lift === i.lift))) })).filter(w => w.items.length)
+  return tidy([...by.values()]).map(w => ({ ...w, items: w.items.filter(i => !saved.some(s => s.done && s.d === w.d && (i.lift ? s.items.some(x => x.lift === i.lift) : (s.also || []).some(x => clean(x.name) === clean(i.name))))) })).filter(w => w.items.length)
+}
+/** Sets the way people say them: 3 x 10 at 115 lb. */
+export function saySets(sets) {
+  if (!sets.length) return ''; const w = sets.map(s => s.w), r = sets.map(s => s.r), one = a => a.every(x => x === a[0]), lb = x => x == null ? '' : ` at ${x} lb`
+  return one(w) ? (one(r) ? `${r.length} x ${r[0]}` : r.join(', ')) + lb(w[0]) : showSets(sets)
 }
 export const showSets = sets => sets.map(s => s.w == null ? `${s.r} reps` : `${s.w}x${s.r}`).join(', ')
 

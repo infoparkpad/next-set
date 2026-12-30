@@ -118,7 +118,7 @@ function vTrain() {
   const c = ctx(), act = active(), past = c.workouts.filter(w => w.done).sort((a, b) => b.start - a.start), wk = past.filter(w => w.d >= E.monday(TODAY())).length, want = (c.profile.gymDays || 0) + (c.profile.homeDays || 0)
   return `<div class="top"><h1>Train</h1></div>${act ? `<button class="go wide" data-a="resume">Back to ${esc(E.doneName(act))}</button>` : ''}<p class="mute">${wk} of ${want} workouts this week. Tap a workout to see it, change it or start it.</p>
   <h2 style="margin-top:12px">Your workouts</h2><div class="card">${(c.profile.gymDays >= 3 ? ['A', 'B', 'C'] : ['A', 'B']).concat('arms', (c.profile.home || []).includes('kb') ? 'circuit' : []).map(k => { const s = E.session(k, planCtx(k)); return `<button class="row" data-a="preview:${k}"><span><b>${E.planName(k)}</b><small>About ${E.minutes(s)} min. ${s.items.map(i => E.LIFT[i.lift].name).join(', ')}</small></span></button>` }).join('')}</div>
-  <h2>History</h2><button class="wide" data-a="import">Add past workouts from screenshots</button><div class="card">${past.length ? past.slice(0, ui.allPast ? 999 : 8).map(w => `<button class="row" data-a="past:${w.id}"><span><b>${esc(E.doneName(w))}</b><small>${nice(w.d)}${w.from ? ', added by you' : `, ${Math.max(1, Math.round((w.end - w.start) / 6e4))} min`}</small></span><span class="num">${w.items.reduce((n, i) => n + i.sets.filter(s => s.ok).length, 0)} sets</span></button>`).join('') + (past.length > 8 && !ui.allPast ? '<button class="link" data-a="allpast">Show all</button>' : '') : '<p class="mute">Your finished workouts will be listed here.</p>'}</div>`
+  <h2>History</h2><button class="wide" data-a="import">Add past workouts from screenshots</button><div class="card">${past.length ? past.slice(0, ui.allPast ? 999 : 8).map(w => `<button class="row" data-a="past:${w.id}"><span><b>${esc(w.title || E.doneName(w))}</b><small>${nice(w.d)}${w.from ? ', added by you' : `, ${Math.max(1, Math.round((w.end - w.start) / 6e4))} min`}</small></span><span class="num">${w.items.reduce((n, i) => n + i.sets.filter(s => s.ok).length, 0) + (w.also || []).reduce((n, i) => n + i.sets.length, 0)} sets</span></button>`).join('') + (past.length > 8 && !ui.allPast ? '<button class="link" data-a="allpast">Show all</button>' : '') : '<p class="mute">Your finished workouts will be listed here.</p>'}</div>`
 }
 const setText = (l, s) => l.unit === 'bw' ? `${s.r}` : l.unit === 'assist' ? `${s.w} help × ${s.r}` : `${s.w} × ${s.r}`
 function previewSheet(k) {
@@ -250,12 +250,13 @@ const aiKey = () => { try { return localStorage.getItem('gemini-key') || '' } ca
 const newSnap = () => ({ pics: [], v: {}, ans: {}, res: null, msg: '' }), snap = () => ui.snap ||= newSnap()
 const keepSnap = () => { const f = sheet.querySelector('form[data-f=snap]'); if (f) for (const e of f.elements) if (e.name) snap().v[e.name] = e.value }
 function keySheet(msg = '') {
-  open(`<h2>Turn on food photos</h2><p>Google's AI looks at the picture. It's free, and you set it up once.</p><ol><li>Open <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener" style="color:var(--act);font-weight:600">Google AI Studio</a> and sign in with any Google account.</li><li>Tap <b>Create API key</b> and copy it.</li><li>Paste it here.</li></ol>
+  const imp = ui.keyFor === 'import'
+  open(`<h2>${imp ? 'Turn on the photo AI' : 'Turn on food photos'}</h2><p>Google's AI looks at the picture. It's free, and you set it up once${imp ? '. It reads your food photos too' : ''}.</p><ol><li>Open <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener" style="color:var(--act);font-weight:600">Google AI Studio</a> and sign in with any Google account.</li><li>Tap <b>Create API key</b> and copy it.</li><li>Paste it here.</li></ol>
   <form data-f="aikey">${field('Your key', 'key', '', 'type="password" required autocapitalize="off" spellcheck="false"')}<p id="kmsg" class="warn" role="alert">${esc(msg)}</p><button class="go wide">Turn it on</button></form>
-  <p style="margin-top:14px"><small>Don't add a card or billing there. Without one, Google can't charge you. The key stays on this phone. On the free plan, Google can use your photos and notes to improve its products, and people may review them, so keep faces and private things out of the picture.</small></p><button class="link" data-a="byhand">Skip this and ask Claude in a chat</button>`)
+  <p style="margin-top:14px"><small>Don't add a card or billing there. Without one, Google can't charge you. The key stays on this phone. On the free plan, Google can use your photos and notes to improve its products, and people may review them, so keep faces and private things out of the picture.</small></p>${imp ? '' : '<button class="link" data-a="byhand">Skip this and ask Claude in a chat</button>'}`)
 }
 function snapSheet() {
-  if (!aiKey()) return keySheet()
+  ui.keyFor = ''; if (!aiKey()) return keySheet()
   const s = snap(), v = s.v, sel = k => `<label>${PICK[k][0]}<select name="${k}"><option value="">Not sure</option>${PICK[k][1].map(o => `<option ${v[k] === o ? 'selected' : ''}>${o}</option>`).join('')}</select></label>`
   open(`<h2>Food photo</h2>${s.pics.length ? `<div class="shots">${s.pics.map((p, i) => `<div><img src="${p.src}" alt="Your food, picture ${i + 1}"><button type="button" data-a="nopic:${i}">Remove</button></div>`).join('')}</div>${s.pics.length < 3 ? '<label class="pick plain">Add another angle<input type="file" id="snapin" accept="image/*" multiple></label>' : ''}` : '<label class="pick big">Take a picture<small>Whole plate, from a little above. A fork next to it helps.</small><input type="file" id="snapin" accept="image/*" multiple></label>'}
   <form data-f="snap" style="margin-top:16px">${field('What is it?', 'what', v.what || '', 'maxlength="200"', "Optional, like everything below. Name what the picture can't show.")}
@@ -378,44 +379,92 @@ function readQuiz(f) {
 const PASTE = 'Read the workouts in these screenshots. Reply with only the text, no notes. For each workout, put the date on its own line like 2026-01-31, then one line per exercise like: Bench press: 135x8, 135x8, 130x7. Use pounds. For bodyweight, write: Pull-up: 8 reps, 7 reps. Skip warm up sets.'
 function importSheet(note) {
   ui.copy = { ask: PASTE }
-  open(`<h2>Add past workouts</h2><p>Pick screenshots from any workout app, or photos of typed notes. Pick as many as you like. You check everything before it's saved, and your next weights come from it.</p>${note ? `<p role="alert"><b>${note}</b></p>` : ''}
-  <label class="pick">Choose screenshots<input type="file" id="pics" accept="image/*" multiple></label><p class="mute" id="imsg" role="status">The pictures are read on your phone and never leave it.</p>
+  const ai = !!aiKey(), left = ui.imp?.length
+  open(`<h2>Add past workouts</h2><p>Use screenshots from any app, a chat, typed notes or a photo of your notebook. You check everything before it's saved, and your next weights come from it.</p>${note ? `<p role="alert"><b>${note}</b></p>` : ''}${left ? `<button class="wide" data-a="impback" style="margin-bottom:10px">Go back to the ${left === 1 ? 'workout' : left + ' workouts'} you didn't save</button>` : ''}
+  <label class="pick">Choose pictures<input type="file" id="pics" accept="image/*" multiple></label><p class="mute">${ai ? "Google's AI reads them, the same as your food photos. Up to 20 at a time." : 'Without the photo AI, pictures are read on your phone. That works for common workout apps, but it misses things in other layouts.'}</p>${ai ? '' : '<button class="wide" data-a="keyimport">Turn on the photo AI, it\'s free</button>'}
   <h3 style="margin-top:22px">Or paste it</h3><textarea id="ptext" rows="4" aria-label="Paste workouts" placeholder="Dec 20&#10;Bench press: 135x8, 135x8&#10;Lat pulldown: 120x10"></textarea><div class="two" style="margin-top:10px"><button data-a="readtext">Read it</button><label class="pick plain">Choose a file<input type="file" id="pfile" accept=".csv,.txt,text/csv,text/plain"></label></div><p class="mute">Strong and Hevy can export all of your history as a file. That's the quickest way to bring in a lot.</p>
-  <details><summary>Handwriting, or a picture it can't read</summary><p>Send the picture to Claude with this message, then paste the reply above.</p><code>${PASTE}</code><button class="wide" data-a="copytext:ask">Copy message</button></details>`)
+  ${ai ? '' : `<details><summary>Handwriting, or a picture it can't read</summary><p>Send the picture to Claude with this message, then paste the reply above.</p><code>${PASTE}</code><button class="wide" data-a="copytext:ask">Copy message</button></details>`}`)
 }
 async function readPics(files) {
-  const m = $('#imsg'), all = [...files].slice(0, 20); if (!all.length) return; let gone = false; sheet.addEventListener('close', () => gone = true, { once: true }); sheet.querySelectorAll('button:not(.x),input').forEach(x => x.disabled = true)
-  m.textContent = 'Getting the reader ready. The first time takes a little longer.'
-  try { const t = await R.readPictures(all, (i, n) => { m.textContent = `Reading picture ${i} of ${n}…` }); if (!gone) review(R.readWorkouts(t, TODAY())) }
+  const all = [...files].slice(0, 20); if (all.length) { ui.impSrc = { files: all }; aiKey() ? readAI() : readHere() }
+}
+// The words are found on the phone. It needs no key, but it only follows common layouts.
+async function readHere() {
+  const { files, text } = ui.impSrc; if (text) return review(R.readWorkouts(text, TODAY())); let gone = false
+  open('<h2>Reading your workouts</h2><p id="imsg" role="status">Getting the reader ready. The first time takes a little longer.</p>', () => { gone = true })
+  try { const t = await R.readPictures(files, (i, n) => { $('#imsg').textContent = `Reading picture ${i} of ${n}…` }); if (!gone) review(R.readWorkouts(t, TODAY())) }
   catch (e) { console.error(e); if (!gone) importSheet("That picture couldn't be read. Check your signal and try again, or paste the workout below.") }
 }
-function review(ws) {
-  if (!ws.length) return importSheet("No sets found in that. Pick a screenshot that shows the lifts with their weights and reps, or paste it below.")
-  ui.imp = ws; const opts = LIFTS.map(l => [l.id, l.name]).sort((a, b) => a[1] < b[1] ? -1 : 1), many = ws.length > 8, sel = (id, attr) => `<select ${attr}><option value="">Leave this one out</option>${opts.map(([v, t]) => `<option value="${v}"${v === id ? ' selected' : ''}>${t}</option>`).join('')}</select>`
-  const names = [...new Map(ws.flatMap(w => w.items).map(i => [i.name, i])).values()], days = ws.map(w => w.d).filter(Boolean).sort()
-  open(`<h2>Does this look right?</h2>${many ? `<p>Found ${ws.length} workouts, ${nice(days[0])} to ${lower(days.at(-1))}. Check that each lift is matched to the right one.</p>${names.map((i, n) => `<label>${esc(i.name)}${sel(i.lift, `data-name="${n}"`)}</label>`).join('')}`
-    : `<p>Fix anything that was misread. Sets are weight x reps. Dumbbells count one hand.</p>${ws.map((w, a) => `<div class="imp"><label>${w.d && !w.guess ? 'Date' : 'No date in this one. What day was it?'}<input type="date" data-day="${a}" value="${w.d || TODAY()}" max="${TODAY()}"></label>${w.items.map((i, b) => `<div class="card"><small>${i.lift ? `Read as "${esc(i.name)}"` : `<b>Pick the lift for "${esc(i.name)}"</b>`}</small>${sel(i.lift, `data-lift="${a}.${b}" aria-label="Lift"`)}<input data-sets="${a}.${b}"${i.lost ? ' data-lost="1"' : ''} aria-label="Sets" placeholder="${i.sets.length ? '' : 'Couldn’t read the sets. Type 135x8, 135x8'}" autocomplete="off" autocapitalize="off" value="${esc(R.showSets(i.sets))}"><small class="bad" role="alert"></small></div>`).join('')}</div>`).join('')}`}
-  <button class="go wide" data-a="impsave">Save ${ws.length === 1 ? 'this workout' : `these ${ws.length} workouts`}</button><button class="link" data-a="import">Start over</button>`); if (!many) impCheck()
+async function readAI() {
+  const { files = [], text } = ui.impSrc, ctl = new AbortController(), t0 = Date.now(); let shut = false, awake = null, part = '', found = []
+  open('<h2>Reading your workouts</h2><p id="imsg" role="status">Opening it…</p><p class="mute">Usually under a minute. Keep Next Set open.</p>', () => { shut = true; ctl.abort() }); navigator.wakeLock?.request('screen').then(w => { awake = w; if (shut) w.release() }, () => {})
+  const tick = setInterval(() => { const m = $('#imsg'); if (m) m.textContent = `Reading${part}, ${Math.round((Date.now() - t0) / 1000)} s` }, 500)
+  let err = null
+  try {
+    const { look, shrink } = await import('./snap.js'), { prompt, clean } = await import('./read.js'), pics = []; for (const f of files) pics.push(await shrink(f, 2600))
+    const groups = pics.length ? Array.from({ length: Math.ceil(pics.length / 5) }, (_, i) => pics.slice(i * 5, i * 5 + 5)) : [[]]
+    for (const [i, g] of groups.entries()) { if (groups.length > 1) part = ` part ${i + 1} of ${groups.length}`; const r = await look({ key: aiKey(), pics: g, text: prompt(TODAY(), text, g.length), read: t => clean(t, TODAY()), kept: '', last: localStorage.getItem('gemini-model'), signal: ctl.signal, step: 30000, limit: 150000 }); localStorage.setItem('gemini-model', r.model); found.push(...r.res) }
+  } catch (e) { console.warn('import', e.message); err = e }
+  clearInterval(tick); awake?.release().catch(() => {}); if (shut) return; onClose = null
+  if (err?.key) { ui.keyFor = 'import'; return keySheet(err.message) }
+  if (err) return open(`<h2>That didn't go through</h2><p role="alert">${esc(err.name === 'AbortError' ? 'That took too long.' : err.message)}</p><button class="go wide" data-a="readagain">Try again</button><button class="wide" data-a="readhere" style="margin-top:10px">Use the simple reader</button><p class="mute" style="margin-top:12px">The simple reader works on your phone without the AI. It gets more things wrong.</p>`)
+  review(R.joinDays(found))
 }
-// Says what is wrong with a row, so a misread number is not saved quietly.
-function impCheck() {
-  let bad = null
-  sheet.querySelectorAll('[data-sets]').forEach(f => {
-    const id = sheet.querySelector(`[data-lift="${f.dataset.sets}"]`).value, l = E.LIFT[id], s = R.typedSets(f.value), ws = (s || []).map(x => x.w).filter(Boolean), out = f.nextElementSibling; let t = '', stop = false
-    if (!l) t = ''; else if (f.dataset.lost && f.value === f.defaultValue && s?.length) t = 'One row was hard to read, so a set may be missing.'; else if (!s?.length) { t = 'Write it like 135x8, 135x8'; stop = true } else if (l.unit !== 'bw' && s.some(x => x.w == null)) { t = 'Add the weight, like 135x8'; stop = true } else if (s.some(x => x.r > 50 && l.unit !== 'bw') || (ws.length && Math.max(...ws) > Math.min(...ws) * 3) || Math.max(0, ...ws) > 700 * Math.max(.3, l.r || 1)) t = 'This looks off. Is it right?'
-    out.textContent = t; if (stop) bad ||= f
+// App exports are already tidy, so they never need the AI.
+function readText(t) { if (!t.trim()) return; ui.impSrc = { text: t.slice(0, 2e6) }; aiKey() && !R.isTable(t) && t.length < 3e4 ? readAI() : readHere() }
+const dayName = d => new Date(d + 'T12:00').toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric', ...(d.slice(0, 4) === TODAY().slice(0, 4) ? {} : { year: 'numeric' }) })
+// What still needs a look before a lift can be trusted, in plain words.
+function impNote(i) {
+  const l = E.LIFT[i.lift], ws = i.sets.map(s => s.w).filter(Boolean); if (i.ok) return ''
+  if (i.ask) return i.ask
+  if (i.lost) return i.sets.length ? 'One row was hard to read, so a set may be missing.' : "Couldn't read the sets."
+  if (i.sets.some(s => s.r > 50 && l?.unit !== 'bw') || (ws.length && Math.max(...ws) > Math.min(...ws) * 3) || (l && Math.max(0, ...ws) > 700 * Math.max(.3, l.r || 1))) return 'This looks off. Is it right?'
+  return ''
+}
+const counts = i => !!i.lift && i.sets.some(s => s.w != null || E.LIFT[i.lift].unit === 'bw')
+const liftPick = (id, attr) => `<select ${attr}><option value="">Not in Next Set, just keep the name</option>${LIFTS.map(l => [l.id, l.name]).sort((a, b) => a[1] < b[1] ? -1 : 1).map(([v, t]) => `<option value="${v}"${v === id ? ' selected' : ''}>${t}</option>`).join('')}</select>`
+function review(ws) {
+  if (!ws.length) { ui.imp = null; return importSheet('No workouts found in that. Pick a picture that shows the lifts with their sets, or paste it below.') }
+  ui.imp = ws.map(w => ({ ...w, ask: !w.d || w.guess, d: w.d || TODAY() })).sort((a, b) => a.d < b.d ? 1 : -1); reviewSheet()
+}
+function reviewSheet() {
+  const ws = ui.imp, all = ws.flatMap(w => w.items), days = ws.filter(w => !w.ask).map(w => w.d).sort(), n = all.filter(impNote).length + ws.filter(w => w.ask).length, odd = [...new Map(all.filter(i => !i.lift).map(i => [i.name.toLowerCase(), i])).values()], some = all.some(i => i.lift && !counts(i))
+  const day = (w, a) => `<div class="imp"><div class="meal"><h3>${w.ask ? 'No date' : dayName(w.d)}</h3><button class="link" data-a="impedit:${a}" aria-label="Change ${w.ask ? 'this workout' : dayName(w.d)}">Change</button></div>${w.name ? `<p class="mute">${esc(w.name)}</p>` : ''}${w.ask ? `<label class="bad">What day was this?<input type="date" data-day="${a}" value="${w.d}" max="${TODAY()}"></label>` : ''}<ul class="lifts">${w.items.map((i, b) => { const t = impNote(i); return `<li><span><b>${esc(i.lift ? E.LIFT[i.lift].name : i.name)}</b><span class="num">${esc(R.saySets(i.sets) || 'No sets written')}</span></span>${t ? `<div class="fix"><small class="bad">${esc(t)}</small>${i.said ? `<small>It says: ${esc(i.said)}</small>` : ''}<div class="two"><button data-a="impok:${a}.${b}">It's right</button><button data-a="impedit:${a}.${b}">Fix it</button></div></div>` : ''}</li>` }).join('')}</ul>${w.note ? `<p class="mute">Note: ${esc(w.note)}</p>` : ''}</div>`
+  open(`<h2>Does this look right?</h2><p>Found ${ws.length === 1 ? '1 workout' : `${ws.length} workouts`}${days.length > 1 && days[0] !== days.at(-1) ? `, ${dayName(days[0])} to ${dayName(days.at(-1))}` : ''}.${n ? ` <b class="bad">${n} ${n === 1 ? 'thing needs' : 'things need'} a look.</b>` : ' Look it over, then save.'}</p>
+  ${ws.length > 1 && ws.some((w, a) => a > 0 && (w.ask || w.items.some(impNote))) ? '<button class="link" data-a="impnext">Go to the first one</button>' : ''}
+  ${ws.slice(0, ui.impAll ? 999 : 12).map(day).join('')}${ws.length > 12 && !ui.impAll ? `<button class="wide" data-a="impall">Show the other ${ws.length - 12}</button>` : ''}
+  ${odd.length ? `<details class="odd"${ui.oddOpen ? ' open' : ''}><summary>${odd.length} ${odd.length === 1 ? 'lift' : 'lifts'} Next Set doesn't have</summary><p class="mute">These stay in your history by name. If one is really a lift from the list, pick it and it counts toward your next weights.</p>${odd.map((i, k) => `<label>${esc(i.name)}${liftPick('', `data-odd="${k}"`)}</label>`).join('')}</details>` : ''}
+  ${some ? '<p class="mute">Lifts with no weight written are saved to your history, but they don\'t change your next weights.</p>' : ''}
+  <div class="stick"><button class="go wide" data-a="impsave">Save ${ws.length === 1 ? 'this workout' : `${ws.length} workouts`}</button></div><button class="link" data-a="import">Start over</button>`, () => { ui.oddOpen = 0 }); ui.odd = odd.map(i => i.name.toLowerCase())
+}
+const reviewStay = () => { const top = sheet.scrollTop; reviewSheet(); sheet.scrollTop = top }
+function editImp(key) {
+  const [a, b] = key.split('.').map(Number), w = ui.imp[a]; ui.impTop = sheet.scrollTop
+  open(`<h2>Change this workout</h2><form data-f="impedit"><input type="hidden" name="a" value="${a}"><label>Date<input type="date" name="d" value="${w.d}" max="${TODAY()}" required></label><p class="mute">Write sets as weight x reps, like 135x8, 135x8. Clear the sets to leave a lift out. Dumbbells count one hand.</p>
+  ${w.items.map((i, k) => `<div class="imp" id="il${k}">${i.said ? `<small>It says: ${esc(i.said)}</small>` : `<small>Read as "${esc(i.name)}"</small>`}${liftPick(i.lift, `name="lift${k}" aria-label="Lift"`)}<input name="sets${k}" aria-label="Sets" autocomplete="off" autocapitalize="off" value="${esc(R.showSets(i.sets))}"><small class="bad" role="alert"></small></div>`).join('')}
+  <button class="go wide" style="margin-top:18px">Done</button><button type="button" class="link bad" data-a="impdrop:${a}">Leave this whole workout out</button></form>`); if (b >= 0) $('#il' + b).scrollIntoView({ block: 'center' })
+}
+function editedImp(f) {
+  const w = ui.imp[+f.elements.a.value], items = []; let bad = null
+  w.items.forEach((i, k) => {
+    const t = f.elements['sets' + k], out = t.nextElementSibling, lift = f.elements['lift' + k].value || null, was = t.value.trim() === t.defaultValue.trim(), s = R.typedSets(t.value); out.textContent = ''
+    if (!s) { out.textContent = 'Write it like 135x8, 135x8'; return bad ||= t }
+    if (!s.length && !was) return // cleared on purpose
+    items.push({ ...i, lift, sets: s, ok: 1, lost: false })
   })
-  return bad
+  if (bad) { bad.focus(); return bad.scrollIntoView({ block: 'center' }) }
+  if (f.elements.d.value) { w.d = f.elements.d.value > TODAY() ? TODAY() : f.elements.d.value; w.ask = false } w.items = items; if (!items.length) ui.imp = ui.imp.filter(x => x !== w)
+  if (!ui.imp.length) { ui.imp = null; return importSheet() } reviewSheet(); sheet.scrollTop = ui.impTop || 0
 }
 function impSave() {
-  let rows; const names = [...new Set(ui.imp.flatMap(w => w.items).map(i => i.name))]
-  if (sheet.querySelector('[data-name]')) { const to = names.map((_, n) => sheet.querySelector(`[data-name="${n}"]`).value); rows = ui.imp.filter(w => w.d).map(w => ({ ...w, items: w.items.map(i => ({ lift: to[names.indexOf(i.name)], sets: i.sets })) })) }
-  else { const bad = impCheck(); if (bad) { bad.focus(); return bad.scrollIntoView({ block: 'center' }) } rows = ui.imp.map((w, a) => ({ ...w, d: sheet.querySelector(`[data-day="${a}"]`).value || TODAY(), items: w.items.map((i, b) => ({ lift: sheet.querySelector(`[data-lift="${a}.${b}"]`).value, sets: R.typedSets(sheet.querySelector(`[data-sets="${a}.${b}"]`).value) || [] })) })) }
-  rows = rows.map(w => ({ ...w, d: w.d > TODAY() ? TODAY() : w.d, items: w.items.filter(i => i.lift).map(i => ({ lift: i.lift, sets: i.sets.filter(s => s.w != null || E.LIFT[i.lift].unit === 'bw') })).filter(i => i.sets.length) })).filter(w => w.items.length)
-  const add = R.mergeDays(rows, S.list('workout')), ids = add.map(w => { const id = S.uid(), t = new Date(w.d + 'T12:00').getTime(); S.put('workout', id, { d: w.d, plan: E.likePlan(w.items.map(i => i.lift), profile().gymDays), place: 'gym', from: 'import', ...(E.isSide(w.items.map(i => i.lift), profile().gymDays) ? { v: 2 } : {}), start: t, end: t, done: true, items: w.items.map(i => ({ slot: null, lift: i.lift, sets: i.sets.map(s => ({ w: s.w || 0, r: s.r, ok: 1 })) })) }); return id })
-  if (!ids.length) return open(rows.length ? '<h2>Already saved</h2><p>You have these workouts on those days, so nothing was added twice.</p>' : '<h2>Nothing to save</h2><p>Every lift was left out.</p>')
-  ui.impIds = ids; const c = { ...ctx('gym'), feel: '' }, done = [...new Set(add.flatMap(w => w.items).map(i => i.lift))], mine = ui.mine = E.useMine(c)
-  render(); open(`<h2>${ids.length === 1 ? 'Workout' : ids.length + ' workouts'} added</h2><p>Your next weights now come from what you really lifted.</p>${done.slice(0, 8).map(id => { const g = E.suggest(id, c); return `<div class="row"><span><b>${E.LIFT[id].name}</b><small>${g.why}</small></span><span class="num">${E.LIFT[id].unit === 'bw' ? g.r + ' reps' : `${g.w} × ${g.r}`}</span></div>` }).join('')}
+  const rows = ui.imp.map(w => ({ ...w, items: w.items.map(i => counts(i) ? { ...i, sets: i.sets.filter(s => s.w != null || E.LIFT[i.lift].unit === 'bw') } : { ...i, lift: null, name: i.lift ? E.LIFT[i.lift].name : i.name, said: i.said || i.name }) })), days = profile().gymDays
+  const add = R.mergeDays(rows, S.list('workout')), ids = add.map(w => {
+    const id = S.uid(), t = new Date(w.d + 'T12:00').getTime(), main = w.items.filter(i => i.lift), also = w.items.filter(i => !i.lift).map(i => ({ name: i.name, sets: i.sets })), ls = main.map(i => i.lift)
+    S.put('workout', id, { d: w.d, plan: ls.length ? E.likePlan(ls, days) : 'other', place: 'gym', from: 'import', ...(E.isSide(ls, days) ? { v: 2 } : {}), ...(w.name ? { title: w.name } : {}), ...(w.note ? { note: w.note } : {}), ...(also.length ? { also } : {}), start: t, end: t, done: true, items: main.map(i => ({ slot: null, lift: i.lift, sets: i.sets.map(s => ({ w: s.w || 0, r: s.r, ok: 1 })) })) }); return id
+  })
+  ui.imp = ui.impSrc = null; if (!ids.length) return open('<h2>Already saved</h2><p>You have these workouts on those days, so nothing was added twice.</p>')
+  ui.impIds = ids; const c = { ...ctx('gym'), feel: '' }, done = [...new Set(add.flatMap(w => w.items).map(i => i.lift).filter(Boolean))], mine = ui.mine = E.useMine(c)
+  render(); open(`<h2>${ids.length === 1 ? 'Workout' : ids.length + ' workouts'} added</h2>${done.length ? '<p>Your next weights now come from what you really lifted.</p>' : '<p>Saved to your history.</p>'}${done.slice(0, 8).map(id => { const g = E.suggest(id, c); return `<div class="row"><span><b>${E.LIFT[id].name}</b><small>${g.why}</small></span><span class="num">${E.LIFT[id].unit === 'bw' ? g.r + ' reps' : `${g.w} × ${g.r}`}</span></div>` }).join('')}
   ${mine.length ? `<h3 style="margin-top:20px">Keep your own lifts in the plan?</h3><p>${mine.map(x => `${E.LIFT[x.to].name} instead of ${low(E.LIFT[x.from].name)}.`).join(' ')}</p><button class="go wide" data-a="usemine">Use my lifts</button><button class="wide" data-a="close" style="margin-top:10px">Keep the plan as it is</button>` : '<button class="go wide" data-a="close">Done</button>'}<button class="link bad" data-a="impundo">Undo, take ${ids.length === 1 ? 'it' : 'them'} back out</button>`)
 }
 
@@ -548,7 +597,9 @@ function render(keep) {
 }
 const readDials = () => { const w = $('#w'), r = $('#r'); if (w) ui.v.w = num(w.value) ?? ui.v.w; if (r) ui.v.r = Math.round(num(r.value) ?? ui.v.r) }
 const A = {
-  import: () => importSheet(), readtext: () => { const t = $('#ptext').value; if (t.trim()) review(R.readWorkouts(t, TODAY())) }, impsave: impSave,
+  import: () => importSheet(), readtext: () => readText($('#ptext').value), impsave: impSave, readagain: () => readAI(), readhere: () => readHere(), impback: () => reviewSheet(), keyimport: () => { ui.keyFor = 'import'; keySheet() },
+  impedit: editImp, impok: k => { const [a, b] = k.split('.'); ui.imp[a].items[b].ok = 1; reviewStay() }, impdrop: a => { ui.imp.splice(+a, 1); ui.imp.length ? reviewSheet() : (ui.imp = null, importSheet()) }, impall: () => { ui.impAll = 1; reviewStay() },
+  impnext: () => { let el = sheet.querySelector('.fix,[data-day]'); if (!el) { ui.impAll = 1; reviewSheet(); el = sheet.querySelector('.fix,[data-day]') } el?.scrollIntoView({ block: 'center' }) },
   impundo: () => { const ids = ui.impIds; ids.forEach(S.del); sheet.close(); render(); toast('Taken back out', () => ids.forEach(S.undel)) },
   usemine: () => { const was = prefs(); ui.mine.forEach(x => setSpot(x.slot, x.to)); sheet.close(); render(); toast('Your lifts are in the plan', () => S.put('prefs', 'prefs', was)) },
   nudge: (a, id) => { const was = prefs(), n = E.nudges(E.session(E.today(ctx(), atHome()).plan, planCtx('A')), planCtx('A')), x = [n.up, n.form].find(y => y?.lift === id); if (!x) return render(); S.put('prefs', 'prefs', { ...was, nudge: { ...was.nudge, [id]: { a, d: TODAY(), from: x.now, ...(a === 'up' || a === 'light' ? { w: x.w } : {}) } } }); render(); toast({ up: `${x.w} it is.`, no: `Staying at ${x.now}`, good: "Good. I won't ask again for a while.", light: `${x.w} today. Slow and clean.` }[a], () => S.put('prefs', 'prefs', was)) },
@@ -585,7 +636,7 @@ const A = {
   finish: () => { const w = active(), n = w.items.reduce((s, i) => s + i.sets.filter(x => x.ok).length, 0), left = E.nextSet(w); if (!n) return open('<h2>Nothing logged</h2><p>Close this workout without saving it?</p><button class="wide bad" data-a="discard">Close it</button>'); if (left && !ui.sure) return open(`<h2>Finish early?</h2><p>You have sets left. What you logged will be saved.</p><button class="go wide" data-a="finishnow">Finish</button>`); A.finishnow() },
   finishnow: () => { const w = active(); w.items = w.items.map(i => ({ ...i, sets: i.sets.filter(s => s.ok) })).filter(i => i.sets.length); w.done = true; w.end = Math.min(Date.now(), w.start + 3 * 36e5); save(w); ui.lift = false; ui.rest = 0; ui.tab = 'today'; wake?.release?.(); render(false); finishSheet(w) },
   discard: () => { S.del(active().id); ui.lift = false; ui.rest = 0; sheet.close(); render(false) },
-  past: id => { const w = S.get(id); open(`<h2>${E.doneName(w)}</h2><p class="mute">${nice(w.d)}</p>${w.items.map(i => `<div class="row"><span><b>${E.LIFT[i.lift]?.name || i.lift}</b></span><span class="num" style="white-space:normal;text-align:right">${i.sets.map(s => setText(E.LIFT[i.lift] || {}, s)).join('<br>')}</span></div>`).join('')}<button class="link bad" data-a="delpast:${id}">Delete workout</button>`) },
+  past: id => { const w = S.get(id); open(`<h2>${esc(w.title || E.doneName(w))}</h2><p class="mute">${nice(w.d)}</p>${w.note ? `<p>${esc(w.note)}</p>` : ''}${w.items.map(i => `<div class="row"><span><b>${E.LIFT[i.lift]?.name || i.lift}</b></span><span class="num" style="white-space:normal;text-align:right">${i.sets.map(s => setText(E.LIFT[i.lift] || {}, s)).join('<br>')}</span></div>`).join('')}${(w.also || []).map(i => `<div class="row"><span><b>${esc(i.name)}</b></span><span class="num" style="white-space:normal;text-align:right">${esc(R.saySets(i.sets) || 'No sets written')}</span></div>`).join('')}<button class="link bad" data-a="delpast:${id}">Delete workout</button>`) },
   delpast: id => { S.del(id); sheet.close(); render(); toast('Workout deleted', () => S.undel(id)) },
   fresh: k => { const f = E.freshLift(ctx()); if (k === 'try') setSpot(f.slot, f.lift); if (k === 'back') setSpot(f.slot, f.was); S.put('fresh', 'fresh-' + f.week, { ...f, state: k }); render(); toast({ try: 'Added to your plan', skip: 'Skipped. A new one comes Monday.', keep: 'Kept in your plan', back: 'Your old lift is back' }[k]) },
   stepsetup: stepSetup, shortcuts: () => { location.href = 'shortcuts://' },
@@ -603,7 +654,7 @@ const A = {
   noitem: i => { const s = snap(), top = sheet.scrollTop; s.meal = +picked(sheet, 'meal'); s.res.items.splice(+i, 1); if (!s.res.items.length) { s.res = null; return snapSheet() } guessSheet(); sheet.scrollTop = top },
   addguess: async () => { const meal = +picked(sheet, 'meal'), t = await gsum(), r = v => Math.round(v), n = snap().res.name; if (!(t.kcal > 0)) return $('#snapmsg').textContent = 'Nothing to add yet.'; eat({ name: n, per: `Photo guess, about ${r(t.g)} g of food`, kcal: r(t.kcal), p: r(t.p), c: r(t.c), f: r(t.f) }, 1, meal); ui.snap = null; sheet.close(); render() },
   boxsize: () => { const n = num($('#boxoz').value) || snap().res.box.oz, s = snap(); s.v.size = `${n} oz`; guessFood(sheet.querySelector('[data-a=boxsize]')) },
-  keyoff: () => { localStorage.removeItem('gemini-key'); localStorage.removeItem('gemini-model'); settings() }, keyset: () => keySheet(),
+  keyoff: () => { localStorage.removeItem('gemini-key'); localStorage.removeItem('gemini-model'); settings() }, keyset: () => { ui.keyFor = ''; keySheet() },
   byhand: () => { ui.copy = { ask: ASK }; open(`<h2>Ask Claude in a chat</h2><p>Send Claude a photo of your plate with this message:</p><code>${ASK}</code><button class="wide" data-a="copytext:ask">Copy message</button><p style="margin-top:14px">Then paste the reply into the search box here. Photo estimates often come out low, so mention oil, butter and sauces.</p>`) },
   copytext: async k => { const b = ui.btn; try { await navigator.clipboard.writeText(ui.copy[k]); if (b) { const was = b.textContent; if (was !== 'Copied') { b.textContent = 'Copied'; b.classList.add('done'); setTimeout(() => { b.textContent = was; b.classList.remove('done') }, 2500) } } } catch { sheet.querySelectorAll('details').forEach(d => { d.open = true }); toast('Press and hold the text to copy it') } },
   quick: i => { eat(quick[i]); render() }, pickfood: i => amountSheet(found[i]), editfood: id => { const f = S.get(id), x = f.x || 1; amountSheet({ name: f.name, per: f.per, kcal: f.kcal / x, p: f.p / x, c: f.c / x, f: f.f / x }, f) },
@@ -641,7 +692,7 @@ document.addEventListener('change', async e => {
   if (e.target.id === 'shota' || e.target.id === 'shotb') { const top = sheet.scrollTop; await compareSheet($('#shota').value, $('#shotb').value); sheet.scrollTop = top; return }
   if (e.target.dataset.shotdate) { const p = (await P.all()).find(x => x.id === e.target.dataset.shotdate), d = e.target.value; if (p && d && d <= TODAY()) { await P.put({ ...p, d }); await countShots(); render(); toast('Date changed') } return }
   if (e.target.id === 'shotin') { const f = e.target.files[0], s = ui.shot; if (!f || !s) return; try { const { shrink } = await import('./snap.js'); s.src = (await shrink(f)).src; const t = E.day(new Date(f.lastModified || Date.now())); s.d = t < TODAY() ? t : TODAY() } catch (x) { return $('#shotmsg').textContent = x.message } if (sheet.open && $('#shotin')) { newShot(); ui.shot = s } return }
-  if (e.target.id === 'pics') return readPics(e.target.files); if (e.target.id === 'snapin') return e.target.files.length && addPics(e.target.files); if (e.target.id === 'boxg') { const s = snap(), top = sheet.scrollTop; s.meal = +picked(sheet, 'meal'); s.res.box.g = Math.min(1500, Math.max(0, num(e.target.value) || 0)); return import('./snap.js').then(m => { m.fit(s.res, (num(s.v.wt) || 0) * m.GRAMS[s.v.unit || 'oz'], true); guessSheet(); sheet.scrollTop = top }) } if (e.target.id === 'ate') { snap().res.ate = +e.target.value; return gsum() } if (e.target.id === 'pfile') { e.target.files[0]?.text().then(t => review(R.readWorkouts(t, TODAY()))); return } if (e.target.matches('[data-lift],[data-sets]')) return impCheck(); if (e.target.id === 'liftsel') { ui.chart = e.target.value; render() } if (e.target.id === 'w') { readDials(); render() } const k = e.target.dataset.say, v = e.target.value; if (k === 'place') { if (v === 'home') localStorage.home = TODAY(); else delete localStorage.home } else if (k) localStorage[k] = v === (k === 'time' ? String(profile().minutes || 60) : 'good') ? '' : `${TODAY()}|${v}`; if (k) { e.target.blur(); render() } })
+  if (e.target.id === 'pics') return readPics(e.target.files); if (e.target.id === 'snapin') return e.target.files.length && addPics(e.target.files); if (e.target.id === 'boxg') { const s = snap(), top = sheet.scrollTop; s.meal = +picked(sheet, 'meal'); s.res.box.g = Math.min(1500, Math.max(0, num(e.target.value) || 0)); return import('./snap.js').then(m => { m.fit(s.res, (num(s.v.wt) || 0) * m.GRAMS[s.v.unit || 'oz'], true); guessSheet(); sheet.scrollTop = top }) } if (e.target.id === 'ate') { snap().res.ate = +e.target.value; return gsum() } if (e.target.id === 'pfile') { e.target.files[0]?.text().then(readText); return } if (e.target.dataset.day) { const w = ui.imp[e.target.dataset.day]; if (e.target.value) { w.d = e.target.value > TODAY() ? TODAY() : e.target.value; w.ask = false; reviewStay() } return } if (e.target.dataset.odd) { const n = ui.odd[e.target.dataset.odd]; ui.oddOpen = 1; for (const i of ui.imp.flatMap(w => w.items)) if (!i.lift && i.name.toLowerCase() === n) i.lift = e.target.value || null; return reviewStay() } if (e.target.id === 'liftsel') { ui.chart = e.target.value; render() } if (e.target.id === 'w') { readDials(); render() } const k = e.target.dataset.say, v = e.target.value; if (k === 'place') { if (v === 'home') localStorage.home = TODAY(); else delete localStorage.home } else if (k) localStorage[k] = v === (k === 'time' ? String(profile().minutes || 60) : 'good') ? '' : `${TODAY()}|${v}`; if (k) { e.target.blur(); render() } })
 document.addEventListener('submit', async e => {
   e.preventDefault(); const f = e.target, v = n => f.elements[n]?.value.trim(), k = f.dataset.f
   if (k === 'quiz') { const err = readQuiz(f); if (err) return toast(err); if (++ui.q < Q.length) return render(false); const d = ui.draft, had = profile(), wt = !had || had.weight !== d.weight; ui.draft = null; ui.q = 0; ui.tab = 'today'; S.put('profile', 'profile', d); if (wt) S.put('weight', 'weight-' + TODAY(), { d: TODAY(), w: d.weight }); return render(false) }
@@ -654,8 +705,9 @@ document.addEventListener('submit', async e => {
   if (k === 'gear') { const d = { ...profile(), home: picked(f, 'home'), barType: picked(f, 'barType') }, err = readGear(f, d); if (err) return $('#gearmsg').textContent = err; S.put('profile', 'profile', d); sheet.close(); render(); return toast('Saved. Home workouts use these now.') }
   if (k === 'weigh') { const w = num(v('w')); if (!(w >= 70 && w <= 600)) return toast('Check that number.'); S.put('weight', 'weight-' + TODAY(), { d: TODAY(), w }); setProfile({ weight: w }) }
   if (k === 'type') { const kcal = num(v('kcal')); if (kcal == null) return toast('Enter the calories.'); eat({ name: v('name'), per: '1 serving', kcal, p: num(v('p')) || 0, c: num(v('c')) || 0, f: num(v('f')) || 0, code: v('code') || null }) }
+  if (k === 'impedit') return editedImp(f)
   if (k === 'snap') return guessFood($('#snapgo'))
-  if (k === 'aikey') { const key = v('key').replace(/[^\x21-\x7e]/g, ''), b = f.querySelector('button'); if (!key) return; b.disabled = true; $('#kmsg').textContent = 'Checking it…'; try { const { models } = await import('./snap.js'); await models(key); localStorage.setItem('gemini-key', key); toast('Food photos are on'); if (sheet.open) snapSheet() } catch (x) { console.warn(x.message); b.disabled = false; const m = $('#kmsg'); if (m) m.textContent = x.message } return }
+  if (k === 'aikey') { const key = v('key').replace(/[^\x21-\x7e]/g, ''), b = f.querySelector('button'); if (!key) return; b.disabled = true; $('#kmsg').textContent = 'Checking it…'; try { const { models } = await import('./snap.js'); await models(key); localStorage.setItem('gemini-key', key); toast('Photo reading is on'); if (sheet.open) ui.keyFor === 'import' ? importSheet() : snapSheet() } catch (x) { console.warn(x.message); b.disabled = false; const m = $('#kmsg'); if (m) m.textContent = x.message } return }
   if (k === 'code') { const c = v('code').replace(/\D/g, ''); if (c.length < 8) return toast('That number is too short.'); return look(c) }
   if (k === 'meal') { const t = E.sumFood(S.list('food').filter(x => x.d === ui.foodDay && x.meal === +v('k'))); S.put('saved', slug(v('name')), { name: v('name'), per: '1 meal', kcal: t.kcal, p: t.p, c: t.c, f: t.f, n: 3, meal: +v('k'), last: ui.foodDay }); toast('Saved. It is now in your usuals.') }
   if (k === 'supp') { if (v('end') && v('end') < v('start')) return toast('The stop date is before the start date.'); S.put('supp', v('id') || S.uid(), { name: v('name'), type: picked(f, 'type'), dose: v('dose'), start: v('start'), end: v('end') || null }) }
