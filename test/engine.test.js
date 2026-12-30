@@ -186,3 +186,8 @@ test('steps are read however the iPhone writes them', async () => {
   })
   test('time off one version of a lift is not time off when a close cousin was done', () => { const a = wk('2026-12-01', [['lat-pulldown', 115, 10, 10, 10]]), b = wk('2026-12-15', [['neutral-grip-lat-pulldown', 120, 8, 8, 8]]); assert.ok(E.suggest('lat-pulldown', cx([a])).w < 115); assert.ok(E.suggest('lat-pulldown', cx([a, b])).w >= 115) })
 }
+test('average steps replace the guess about the job', () => {
+  const p = { age: 33, sex: 'male', level: 'mid', height: 69, weight: 175, gymDays: 2, homeDays: 1, goal: 'both', job: 'feet' }, at = steps => E.targets({ ...p, steps }).kcal
+  assert.equal(at(null), 2950); assert.equal(at(4000), E.targets({ ...p, job: 'desk' }).kcal); assert.equal(at(8000), E.targets({ ...p, job: 'desk', steps: 8000 }).kcal)
+  assert.ok(at(3000) < at(8000) && at(8000) < at(15000)); assert.ok(at(10000) - at(4000) >= 100 && at(10000) - at(4000) <= 250, at(10000) + ''); assert.equal(at(30000), at(50000))
+})
