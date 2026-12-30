@@ -178,7 +178,7 @@ test('steps are read however the iPhone writes them', async () => {
     const id = 'dumbbell-lateral-raise', c = lat(['2026-12-15', 15, 10, 10, 10]), n = (w, r, left) => E.nextStep(id, [{ ok: 1, w, r, left }], c); assert.equal(n(15, 12, 3).w, 20); assert.equal(n(15, 5, 0).w, 10); assert.equal(n(15, 10, 1), null)
   })
   test('an hour, twice a week, gives every muscle at least 4 sets, glutes aside', () => {
-    const old = Array.from({ length: 4 }, (_, i) => wk(`2026-10-0${i + 1}`, [['barbell-bench-press', 135, 8]])), c = m => cx(old, { profile: { ...P, gymDays: 2, minutes: m }, time: 0, feel: '' }); assert.deepEqual(E.planWeek(c(60)).filter(x => x.n < 4).map(x => x.m), ['Glutes']); for (const k of ['A', 'B']) for (const m of [45, 60, 75]) assert.ok(E.minutes(E.base(k, c(m))) <= m + 3, `${k} ${m}`)
+    const old = Array.from({ length: 4 }, (_, i) => wk(`2026-10-0${i + 1}`, [['barbell-bench-press', 135, 8]])), c = m => cx(old, { profile: { ...P, gymDays: 2, minutes: m }, time: 0, feel: '' }); assert.deepEqual(E.planWeek(c(60)).filter(x => x.n < 4).map(x => x.m), ['Glutes']); for (const k of ['A', 'B']) for (const m of [45, 60, 75]) assert.ok(E.minutes(E.session(k, { ...c(m), usual: true })) <= m + 3, `${k} ${m}`)
   })
   test('one of the first three ideas is a less obvious one, and it changes', () => {
     const p = { access: ['kitchen', 'microwave'], avoid: [], cook: 'quick' }, need = { kcal: 900, p: 60, f: 30 }, seen = new Set(); for (let i = 1; i <= 9; i++) { const h = E.dailyIdeas(p, need, 18, [], `2026-12-0${i}`).slice(0, 3).filter(x => x.hack); assert.ok(h.length); h.forEach(x => seen.add(x.name)) } assert.ok(seen.size >= 5)
@@ -213,4 +213,10 @@ test('every gym gets a full plan from only what it has', () => {
     for (const i of s.items) { const l = E.LIFT[i.lift]; if (!gymHas.includes('bar')) assert.ok(l.unit !== 'bar' && l.unit !== 'ezbar' || l.id.startsWith('smith') && gymHas.includes('smith'), at + ' ' + l.id); if (!gymHas.includes('cable')) assert.notEqual(l.unit, 'cable', at + ' ' + l.id); if (!gymHas.includes('stack')) assert.ok(l.unit !== 'stack' || gymHas.includes('cable') && /pulldown|row/.test(l.id), at + ' ' + l.id) }
   }
   assert.deepEqual(E.session('A', C({ place: 'gym', profile: { ...P, gymHas: null } })), E.session('A', C({ place: 'gym' })))
+})
+test('rests fit the time, and big lifts keep the most', () => {
+  const at = (minutes, prefs = {}, time = 0) => E.session('A', C({ place: 'gym', time, prefs, profile: { ...P, minutes } })), a = at(60), b = at(30, {}, 30)
+  assert.ok(a.rest.h >= a.rest.b && a.rest.b > a.rest.s); assert.ok(b.rest.b < a.rest.b && b.rest.b >= 90 && b.rest.s >= 60); for (const m of [30, 45, 60, 75]) assert.ok(E.minutes(at(m, {}, m)) <= m + 3, m + ':' + E.minutes(at(m, {}, m)))
+  const own = { h: 240, b: 200, s: 120, m: 150 }; assert.deepEqual(at(60, { rest: own }).rest, own); assert.ok(E.minutes(at(75, { rest: own })) > E.minutes({ ...at(75, { rest: own }), rest: E.REST }))
+  const w = { ...a, items: a.items.map(i => ({ ...i, sets: i.sets.map(() => ({})) })) }, full = E.timeParts(w).all; w.items[0].sets[0].ok = 1; assert.equal(E.restFor(w, 0), a.rest.b); w.items[0].sets.forEach(s => s.ok = 1); assert.equal(E.restFor(w, 0), a.rest.m); assert.ok(E.timeParts(w).all < full)
 })

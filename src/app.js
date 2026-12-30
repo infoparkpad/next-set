@@ -42,13 +42,15 @@ async function mount() {
   const { stage: id, bad, op } = host.dataset
   if (!canvas) { canvas = document.createElement('canvas'); canvas.setAttribute('aria-label', '3D demonstration. Drag to turn it.') }
   if (canvas.parentNode !== host) host.append(canvas)
+  const sex = profile()?.sex || 'male', key = [id, sex, op].join()
   try {
     if (!player) { const { ExercisePlayer } = await import('./player/index.ts'); player ||= new ExercisePlayer(canvas, { data: new URL('3d', document.baseURI).href, onMuscle: m => { if (stageNow()?.dataset.stage === 'body-map') { ui.muscle = m; const t = $('#musc'); if (t) t.innerHTML = muscleLine() } } }) }
-    const sex = profile()?.sex || 'male', key = [id, sex, op].join()
     if (key !== shown) { shown = key; canvas.style.opacity = 0; const lift = E.LIFT[id]; if (!await player.load(id, sex, op ? JSON.parse(op) : lift.m.map(m => m[1]))) return; canvas.style.opacity = 1; host.querySelector('p')?.remove() } else host.querySelector('p')?.remove()
     const now = stageNow(); if (now !== host) return
     if (id === 'body-map') { player.seek(0); player.pause() } else { player.play(); const b = E.LIFT[id].bad.find(x => x[0] === (now.dataset.bad || bad)); player.compare(b ? { id: b[0], region: b[1] } : null, now.dataset.good !== '1') }
-  } catch (e) { console.error(e); shown = ''; const p = host.querySelector('p'); if (p) p.textContent = navigator.onLine ? 'The 3D view could not load.' : 'The 3D view for this lift needs a connection the first time.' }
+  } catch (e) {
+    if (e?.name === 'AbortError' || shown && shown !== key) return // another lift was opened first, and that one is loading now
+    console.error(e); shown = ''; const p = host.querySelector('p'); if (p) p.textContent = navigator.onLine ? 'The 3D view could not load.' : 'The 3D view for this lift needs a connection the first time.' }
 }
 const stage = (id, more = '') => `<div class="stage" data-stage="${id}" ${more}><p>Loading 3D…</p></div>`
 
@@ -89,7 +91,7 @@ function trainCard(c) {
   const ask = `<p class="say">I'm ${say('place', atHome() ? 'home' : 'gym', [['gym', 'at the gym'], ['home', 'at home']], 'Where you are')} with ${say('time', String(c.time || c.profile.minutes || 60), ['20', '30', '45', '60', '75'].map(m => [m, m + ' minutes']), 'Time you have')} and I feel ${say('feel', c.feel || 'good', [['good', 'good'], ['low', 'run down']], 'How you feel')}</p>`
   const extra = b ? `<div class="part"><h3>Got ${b.min} minutes at home?</h3><p>${b.plan === 'circuit' ? 'A kettlebell circuit' : 'Arms and shoulders'} would take you from ${b.from}% to ${b.to}% of your weekly muscle goal. It mostly helps your ${names(b.helps.map(plain))}.</p><div class="two">${rest ? `<button class="go" data-a="begin:${b.plan}">Start it</button>` : ''}<button data-a="preview:${b.plan}">See what's in it</button></div></div>` : ''
   const cut = s.cut?.length ? `<p>To fit ${c.time} minutes, ${names(s.cut.map(x => low(E.LIFT[x].name)))} ${s.cut.length > 1 ? 'are' : 'is'} out. The big lifts stay.</p>` : '', stuck = s.items.map(i => [E.LIFT[i.lift], E.suggest(i.lift, pc)]).filter(([, g]) => g.stuck)
-  const plan = s.items.length ? `<div class="part"><h1 class="plan">${rest ? 'Next: ' : ''}${E.planName(t.plan)}</h1><p class="mute">About ${E.minutes(s)} min${s.place !== 'home' && GYMS.includes(c.profile.gym) ? ` at ${esc(c.profile.gym)}` : ''}. Works your ${works(s)}.</p>${ask}${rest ? '' : stillHurts(c) || nudge(s, pc)}<button class="${rest ? '' : 'go '}wide" data-a="begin:${t.plan}">${rest ? 'Train anyway' : 'Start workout'}</button><div class="why"><p>${t.why}</p>${changed(s)}${cut}${s.light ? "<p>Fewer sets and lighter weights today. It won't count against your progress.</p>" : ''}${stuck.map(([l, g]) => `<p>${l.name} is stuck. ${g.why}</p>`).join('')}${s.missing?.length ? `<p>No good home version of ${names(s.missing.map(x => low(E.LIFT[x].name)))}, so your next gym day will lean that way.</p>` : ''}</div>${liftRows(t.plan, s, pc)}<div class="under" style="margin-top:4px"><button class="link" data-a="edit:${t.plan}">Change this workout</button>${t.kind === 'home' ? '' : '<button class="link" data-a="whyplan">Why these lifts?</button>'}</div></div>` : `<div class="part">${ask}<p>Nothing fits what you have at home. Add your equipment in Settings.</p></div>`
+  const plan = s.items.length ? `<div class="part"><h1 class="plan">${rest ? 'Next: ' : ''}${E.planName(t.plan)}</h1><p class="mute">About ${E.minutes(s)} min${s.place !== 'home' && GYMS.includes(c.profile.gym) ? ` at ${esc(c.profile.gym)}` : ''}. Works your ${works(s)}.</p>${s.circuit ? '' : `<button class="link" data-a="rests:${t.plan}">Rest ${restSpan(s)} between sets</button>`}${ask}${rest ? '' : stillHurts(c) || nudge(s, pc)}<button class="${rest ? '' : 'go '}wide" data-a="begin:${t.plan}">${rest ? 'Train anyway' : 'Start workout'}</button><div class="why"><p>${t.why}</p>${changed(s)}${cut}${s.light ? "<p>Fewer sets and lighter weights today. It won't count against your progress.</p>" : ''}${stuck.map(([l, g]) => `<p>${l.name} is stuck. ${g.why}</p>`).join('')}${s.missing?.length ? `<p>No good home version of ${names(s.missing.map(x => low(E.LIFT[x].name)))}, so your next gym day will lean that way.</p>` : ''}</div>${liftRows(t.plan, s, pc)}<div class="under" style="margin-top:4px"><button class="link" data-a="edit:${t.plan}">Change this workout</button>${t.kind === 'home' ? '' : '<button class="link" data-a="whyplan">Why these lifts?</button>'}</div></div>` : `<div class="part">${ask}<p>Nothing fits what you have at home. Add your equipment in Settings.</p></div>`
   return todo(false, rest ? 'Rest from the gym today' : 'Train', rest ? extra + plan : plan + extra)
 }
 const strip = c => `<h2>Your next 7 days</h2><div class="week">${E.week(c).map((w, i) => `<div class="d-${w.kind}${w.done ? ' did' : ''}"><small>${i ? new Date(w.d + 'T12:00').toLocaleDateString(undefined, { weekday: 'short' }) : 'Today'}</small><b>${w.done ? '✓' : { gym: E.planName(w.plan).split(' ')[0], home: 'Home', rest: 'Rest' }[w.kind]}</b></div>`).join('')}</div><small>This changes with what you really do. Miss a day or train at home, and the rest of the week is worked out again. Home days are short and optional.</small>`
@@ -149,7 +151,7 @@ const setPlan = (k, items) => { const plans = { ...prefs().plans }; if (items) p
 /** Uses `lift` in this spot from now on, in the suggested plan and in the person's own version of it. */
 function setSpot(slot, lift) {
   const k = slot.split('-')[0], pf = prefs(), plans = { ...pf.plans }
-  if (plans[k]) plans[k] = plans[k].map(x => x.slot === slot ? { ...x, lift } : x); else if (/^H/.test(k)) plans[k] = planOf(k).map(x => x.slot === slot ? { ...x, lift } : x)
+  if (plans[k]) plans[k] = plans[k].map(x => x.slot === slot ? { ...x, lift } : x); else if (/^H/.test(k) || planOf(k).some(x => x.slot === slot && E.LIFT[x.lift].g !== E.LIFT[lift].g)) plans[k] = planOf(k).map(x => x.slot === slot ? { ...x, lift } : x)
   S.put('prefs', 'prefs', { ...pf, plans, swap: { ...pf.swap, [slot]: lift } })
 }
 function editSheet(k) {
@@ -157,9 +159,8 @@ function editSheet(k) {
   open(`<h2>Change ${E.planName(k)}</h2><p class="mute">This becomes your usual version. It can still adjust when you've just trained something at home.</p>${items.map((x, i) => `<div class="card edit"><b>${E.LIFT[x.lift].name}</b><button class="ico" data-a="erm:${k}:${i}" aria-label="Remove ${E.LIFT[x.lift].name}">${I.del}</button><div><button data-a="eswap:${k}:${i}">Swap</button><button data-a="eup:${k}:${i}" ${i ? '' : 'disabled'}>Move up</button><span class="count"><button data-a="esets:${k}:${i}:-1" aria-label="Fewer ${circuit ? 'rounds' : 'sets'}">−</button><span>${x.sets || 3} ${circuit ? 'rounds' : 'sets'}</span><button data-a="esets:${k}:${i}:1" aria-label="More ${circuit ? 'rounds' : 'sets'}">+</button></span></div></div>`).join('')}<div class="two"><button data-a="eadd:${k}">Add a lift</button><button class="go" data-a="close">Done</button></div>${prefs().plans?.[k] ? `<button class="link" data-a="ereset:${k}">Go back to the suggested plan</button>` : ''}`); sheet.scrollTop = y
 }
 function pickSheet(k, i) {
-  const items = planOf(k), was = items[i], c = planCtx(k), sore = E.sorePlaces(c.pains, c.today), free = l => !items.some(x => x.lift === l.id), like = was ? E.choices(E.LIFT[was.lift].g, c.place, c.profile, sore).filter(free) : [], rest = LIFTS.filter(l => E.doable(l, c.place, c.profile, sore) && free(l) && !like.includes(l)).sort((a, b) => a.m[0][0] + a.name < b.m[0][0] + b.name ? -1 : 1)
-  const row = l => `<button class="row" data-a="eput:${k}:${i}:${l.id}"><span><b>${l.name}</b><small>${l.m[0][0]}. ${esc(l.why)}</small></span></button>`
-  open(`<h2>${was ? `Swap ${low(E.LIFT[was.lift].name)}` : 'Add a lift'}</h2>${like.length ? `<h3>Works the same muscles</h3><div class="card">${like.map(row).join('')}</div><h3>Everything else</h3>` : ''}<div class="card">${rest.map(row).join('')}</div><button class="wide" data-a="edit:${k}">Cancel</button>`)
+  const items = planOf(k), was = items[i], c = planCtx(k), sore = E.sorePlaces(c.pains, c.today), free = l => !items.some(x => x.lift === l.id), like = was ? E.choices(E.LIFT[was.lift].g, c.place, c.profile, sore).filter(free) : [], rest = LIFTS.filter(l => E.doable(l, c.place, c.profile, sore) && free(l) && !like.includes(l)).sort(byMuscle)
+  open(`<h2>${was ? `Swap ${low(E.LIFT[was.lift].name)}` : 'Add a lift'}</h2>${liftFind}${like.length ? `<h3>Works the same muscles</h3>${liftList(like, `eput:${k}:${i}`)}<h3>Everything else</h3>` : ''}${liftList(rest, `eput:${k}:${i}`)}<button class="wide" data-a="edit:${k}">Cancel</button>`)
 }
 /* ---------- how it works ---------- */
 function tour() {
@@ -202,7 +203,7 @@ function repsSheet() {
 }
 const PLATE = [[45, '#2f62e0', 46], [35, '#f2b632', 40], [25, '#2f9e5b', 34], [10, '#d5d9e0', 26], [5, '#6b7280', 20], [2.5, '#9aa1ad', 15], [1.25, '#c3c8d1', 12]]
 function plates(w) { let s = (w - 45) / 2, out = []; if (s < 0) return ''; for (const [p, c, h] of PLATE) while (s >= p - .01) { out.push([p, c, h]); s -= p } return `<div class="plates" aria-hidden="true">${out.map(([, c, h]) => `<i style="height:${h}px;background:${c}"></i>`).join('')}<span>${out.length ? out.map(p => p[0]).join(' + ') + ' each side of a 45 lb bar' : 'Just the bar, 45 lb'}</span></div>` }
-const unitText = l => ({ db: 'lb each', bar: 'lb with the bar', ezbar: 'lb with the bar', plate: 'lb plates', assist: 'lb help', cable: 'lb', stack: 'lb', kb: 'lb', db1: 'lb' })[l.unit]
+const unitText = l => ({ db: 'lb each', bar: 'lb with bar', ezbar: 'lb with bar', plate: 'lb plates', assist: 'lb help', cable: 'lb', stack: 'lb', kb: 'lb', db1: 'lb' })[l.unit]
 // Warm ups live beside the sets, so they are kept with the workout and never change the suggested weights.
 const warmName = (l, a) => a === 45 && l.unit === 'bar' ? 'Bar' : a
 function warmRow(w, x, l, ups) {
@@ -225,18 +226,49 @@ function vLift(w) {
   ${v.heavy ? `<p class="warn" style="margin:8px 0 0">${v.w} lb is a big jump from what you've done. If you're comfortable and your form holds, go for it.</p>` : ''}${l.unit === 'bar' ? plates(v.w) : ''}
   <p style="margin:12px 0 5px" class="mute">How many more could you have done?</p><div class="seg">${[0, 1, 2, 3].map(k => `<button data-a="left:${k}" aria-pressed="${v.left === k}">${k === 3 ? '3+' : k}</button>`).join('')}</div>
   <button class="go wide" style="margin-top:12px;min-height:56px;font-size:18px" data-a="log">${cur?.ok ? 'Save change' : `Log ${w.circuit ? 'round' : 'set'} ${ui.s + 1}`}</button>
+  ${w.circuit ? '' : `<button class="link" data-a="rests">Rest ${mmss({ ...E.REST, ...w.rest }[E.restKind(l.id)])} between sets. Change it</button>`}
   <div class="two" style="margin-top:10px"><button data-a="swap">Machine's taken</button><button data-a="hurts">This hurts</button></div><div class="two" style="margin-top:10px"><button data-a="show:${l.id}">Check my form</button><button data-a="addlift">Add a lift</button></div>
-  ${ui.rest ? `<div class="rest"><span class="num" id="clock" role="timer">${clock()}</span><span class="next">Next: ${ui.s ? `${w.circuit ? 'round' : 'set'} ${ui.s + 1}` : low(l.name)}<br>${l.unit === 'bw' ? `${v.r} ${secs ? 'seconds' : 'reps'}` : `${v.w} lb × ${v.r}`}</span><button data-a="restadd">+30 s</button><button data-a="restoff">Skip</button></div>` : ''}`
+  ${ui.rest ? `<div class="rest"><span class="num" id="clock" role="timer">${clock()}</span><span class="next">Next: ${ui.s ? `${w.circuit ? 'round' : 'set'} ${ui.s + 1}` : low(l.name)}<br>${l.unit === 'bw' ? `${v.r} ${secs ? 'seconds' : 'reps'}` : `${v.w} lb × ${v.r}`}</span><button data-a="restadd:-15" aria-label="15 seconds less">−15 s</button><button data-a="restadd:15" aria-label="15 seconds more">+15 s</button><button data-a="restoff">Skip</button></div>` : ''}`
 }
 const clock = () => { const s = Math.ceil((ui.rest - Date.now()) / 1000); return s > 0 ? `${s / 60 | 0}:${String(s % 60).padStart(2, '0')}` : 'Go' }
 let audio, wake
+const mmss = s => `${s / 60 | 0}:${String(s % 60).padStart(2, '0')}`
+const restSpan = s => { const r = [...new Set(s.items.filter(i => i.sets.length > 1).map(i => ({ ...E.REST, ...s.rest })[E.restKind(i.lift)]))].sort((a, b) => a - b); return r.length > 1 ? `${mmss(r[0])} to ${mmss(r.at(-1))}` : mmss(r[0] || 90) }
+/** The workout the rest sheet is about, and the minutes there are for it. During a workout, that is what is left of both. */
+function restJob() {
+  const k = ui.rs.k, w = k ? null : active(), c = k ? planCtx(k) : ctx(w.place), all = +c.time || w?.time || c.profile.minutes || 60
+  return { w, s: w || E.session(k, c), all, mins: w && Date.now() - w.start < 3 * 36e5 ? Math.max(0, all - (Date.now() - w.start) / 6e4) : all }
+}
+function restSheet() {
+  const { w, s, all, mins } = restJob(), { r, own } = ui.rs, t = E.timeParts(s, r), took = Math.round(t.all / 60), gap = Math.round(mins) - took, m = x => Math.round(x / 60), top = sheet.open ? sheet.scrollTop : 0
+  const line = (x, name, about) => `<div class="row"><span><b>${name}</b><small>${about}</small></span><span class="step"><button data-a="rs:${x}:-15" aria-label="${name}, 15 seconds less">−</button><b class="num">${mmss(r[x])}</b><button data-a="rs:${x}:15" aria-label="${name}, 15 seconds more">+</button></span></div>`
+  const end = new Date(Date.now() + t.all * 1000).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })
+  open(`<h2>Rest between sets</h2><p>${w ? `About <b>${took} min</b> left, so you finish around ${end}.` : `This workout takes about <b>${took} min</b> with these rests.`} ${gap >= 3 ? `That leaves ${gap} min to spare in your ${all}.` : gap > -3 ? `That fits your ${all} min.` : `That is ${-gap} min over your ${all}.`}</p>
+  ${line('h', 'Heaviest lifts', 'Squats and deadlifts')}${line('b', 'Big lifts', 'Presses, rows, pulldowns')}${line('s', 'Small lifts', 'Arms, side shoulders, calves')}${line('m', 'Moving to the next lift', 'Walking over and setting up')}
+  <p class="mute" style="margin-top:12px">Lifting ${m(t.lift)} min, resting ${m(t.rest)}, moving ${m(t.move)}, warming up ${m(t.warm)}.</p><button class="go wide" data-a="rssave">Save</button>${own ? `<button class="link" data-a="rsfit">Fit my ${all} minutes</button>` : ''}<p class="mute" style="margin-top:12px">For building muscle, 90 seconds or more is a good rest. Heavier lifts need longer to get your strength back.</p>`); sheet.scrollTop = top
+}
 function beep() { if (!audio) return; for (const t of [0, .25]) { const o = audio.createOscillator(), g = audio.createGain(); o.frequency.value = 880; g.gain.setValueAtTime(.25, audio.currentTime + t); g.gain.exponentialRampToValueAtTime(.001, audio.currentTime + t + .2); o.connect(g).connect(audio.destination); o.start(audio.currentTime + t); o.stop(audio.currentTime + t + .2) } }
 setInterval(() => { if (!ui.rest) return; const el = $('#clock'); if (el) el.textContent = clock(); if (ui.rest <= Date.now() && !ui.rang) { ui.rang = true; beep(); navigator.vibrate?.(200) } if (Date.now() - ui.rest > 6e4) { ui.rest = 0; $('.rest')?.remove() } }, 250)
 async function awake() { try { if (active() && ui.lift && !document.hidden) wake = await navigator.wakeLock?.request('screen') } catch {} }
 document.addEventListener('visibilitychange', awake)
+// One list for every place a lift gets picked. Type to search all of them.
+const KIND = { bar: 'Barbell', ezbar: 'Barbell', db: 'Dumbbells', db1: 'Dumbbell', kb: 'Kettlebell', cable: 'Cable', stack: 'Machine', plate: 'Machine', assist: 'Machine', bw: 'Bodyweight' }, kindOf = l => l.eq[0] === 'band' ? 'Band' : l.id.startsWith('smith') ? 'Smith machine' : KIND[l.unit]
+const AREA = { squat: 'legs quads', quads: 'legs', hinge: 'legs hamstrings deadlift', hams: 'legs hamstrings', glutes: 'legs butt', calves: 'legs', press: 'chest', incline: 'chest upper', fly: 'chest flye', pulldown: 'back lats', row: 'back', ohp: 'shoulders', sidedelt: 'shoulders', reardelt: 'shoulders', biceps: 'arms', triceps: 'arms', abs: 'core stomach' }
+const plainText = t => t.toLowerCase().replace(/[^a-z0-9 ]+/g, ' ')
+const liftRow = (l, a) => `<button class="row" data-a="${a}:${l.id}" data-t="${plainText([l.name, l.id, kindOf(l), AREA[l.g] || '', l.m.map(m => m[0]).join(' ')].join(' '))}"><span><b>${l.name}</b><small>${kindOf(l)}. ${/\b(he|his)\b/i.test(l.why) ? `${l.coach}: ` : ''}${esc(l.why)}</small></span></button>`
+const liftFind = '<label>Search every lift<input id="lq" type="search" autocomplete="off" placeholder="Leg press, chest, cable"></label><p id="lnone" hidden>No lift matches that. Try one word, like press or curl.</p>'
+const liftList = (l, a) => `<div class="card lifted">${l.map(x => liftRow(x, a)).join('')}</div>`
+const byMuscle = (a, b) => a.m[0][0] + a.name < b.m[0][0] + b.name ? -1 : 1
+function findLift(q) {
+  const words = plainText(q).split(' ').filter(Boolean); let n = 0
+  for (const b of sheet.querySelectorAll('[data-t]')) { const on = words.every(w => b.dataset.t.includes(w.length > 3 ? w.replace(/s$/, '') : w)); b.hidden = !on; b.style.order = words.length ? b.querySelector('b').textContent.length : 0; n += on }
+  sheet.querySelectorAll('.lifted').forEach(c => { const off = !c.querySelector('[data-t]:not([hidden])'); c.hidden = off; if (c.previousElementSibling?.tagName === 'H3') c.previousElementSibling.hidden = off }); $('#lnone').hidden = !!n
+}
+// At the gym you can see what is there, so every lift is on offer, not only what Settings says.
+const anyLift = (c, free, sore) => LIFTS.filter(l => free(l) && !sore.includes(l.id) && (c.place === 'gym' || E.doable(l, c.place, c.profile, sore))).sort(byMuscle)
 function swapSheet(w, sore) {
-  const x = w.items[ui.i], g = E.LIFT[x.lift].g, c = ctx(w.place), out = E.choices(g, w.place, c.profile, E.sorePlaces(c.pains, c.today)).filter(l => l.id !== x.lift && !w.items.some(i => i.lift === l.id))
-  open(`<h2>${sore ? 'Do this instead' : 'Swap for'}</h2>${sore ? '<p>Left out for two weeks. Sharp pain, swelling, or pain that lasts should be seen by a doctor or physical therapist.</p>' : ''}${out.length ? `<div class="card">${out.map(l => `<button class="row" data-a="swapto:${l.id}"><span><b>${l.name}</b><small>${esc(l.why)}</small></span></button>`).join('')}</div>${sore || !x.slot ? '' : '<label style="display:flex;gap:10px;align-items:center;font-weight:400"><input type="checkbox" id="always" style="width:22px;min-height:22px;margin:0"> Use it from now on</label>'}` : '<p>Nothing similar fits your equipment.</p>'}<button class="wide" data-a="droplift">Skip this lift today</button>`)
+  const x = w.items[ui.i], g = E.LIFT[x.lift].g, c = ctx(w.place), hurt = E.sorePlaces(c.pains, c.today), free = l => l.id !== x.lift && !w.items.some(i => i.lift === l.id), out = E.choices(g, w.place, c.profile, hurt).filter(free), rest = sore ? [] : anyLift(c, free, hurt).filter(l => !out.includes(l))
+  open(`<h2>${sore ? 'Do this instead' : 'Swap for'}</h2>${sore ? '<p>Left out for two weeks. Sharp pain, swelling, or pain that lasts should be seen by a doctor or physical therapist.</p>' : liftFind}${sore || !x.slot ? '' : '<label style="display:flex;gap:10px;align-items:center;font-weight:400"><input type="checkbox" id="always" style="width:22px;min-height:22px;margin:0"> Use it from now on</label>'}${out.length ? `${sore ? '' : '<h3>Works the same muscles</h3>'}${liftList(out, 'swapto')}` : '<p>Nothing similar fits your equipment.</p>'}<button class="wide" data-a="droplift" style="margin-bottom:18px">Skip this lift today</button>${rest.length ? `<h3>Every other lift</h3>${liftList(rest, 'swapto')}` : ''}`)
 }
 // Changed the number of sets on a lift? Ask once if that's how they want it.
 function moreOrLess(w) {
@@ -721,7 +753,7 @@ const A = {
   eput: (k, i, id) => { const x = planOf(k); x[i] = x[i] ? { ...x[i], lift: id } : { slot: null, main: false, lift: id, sets: 3 }; setPlan(k, x); editSheet(k) },
   ereset: k => { const was = prefs().plans[k]; setPlan(k, null); editSheet(k); toast('Back to the suggested plan', () => { setPlan(k, was); if (sheet.open) editSheet(k) }) },
   form: id => { const h = sheet.querySelector('[data-stage]'); h.dataset.bad = id; sheet.querySelectorAll('[data-a^="form:"]').forEach(b => b.setAttribute('aria-pressed', b.dataset.a === (id ? 'form:' + id : 'form::'))); mount() },
-  begin: k => { if (active()) return A.resume(); const { missing, ...plan } = E.session(k, planCtx(k)), w = { id: S.uid(), d: TODAY(), start: Date.now(), done: false, ...plan, v: 2 }; save(w); ui.v = null; ui.lift = true; ui.rest = 0; sheet.close(); render(false); awake() },
+  begin: k => { if (active()) return A.resume(); const { missing, ...plan } = E.session(k, planCtx(k)), w = { id: S.uid(), d: TODAY(), start: Date.now(), done: false, ...plan, time: +forToday('time') || profile().minutes || 60, v: 2 }; save(w); ui.v = null; ui.lift = true; ui.rest = 0; sheet.close(); render(false); awake() },
   resume: () => { ui.lift = true; ui.v = null; if (sheet.open) sheet.close(); render(false); awake() }, leave: () => { ui.lift = false; wake?.release?.(); render(false) },
   goto: i => { const w = active(), s = w.items[i].sets.findIndex(x => !x.ok); pick(w, +i, s < 0 ? 0 : s); render(false) }, set: s => { pick(active(), ui.i, +s); render() }, addset: () => { const w = active(); w.items[ui.i].sets.push({}); w.items[ui.i].count = 1; save(w); pick(w, ui.i, w.items[ui.i].sets.length - 1); render() },
   warmadd: () => warmSheet(), warmedit: i => warmSheet(+i), warmdid: (a, r) => setWarm(l => [...l, { w: +a, r: +r }]), warmdel: i => setWarm(l => l.filter((_, j) => j !== +i)),
@@ -743,11 +775,15 @@ const A = {
     if (!was) { const same = !w.circuit && x.sets.findIndex(s => !s.ok), n = same >= 0 && same !== false ? [i, same] : E.nextSet(w); if (n) { ui.rest = Date.now() + E.restFor(w, i) * 1000; ui.rang = false; pick(w, ...n) } else { ui.rest = 0; pick(w, i, ui.s); toast('All sets done. Tap Finish.') } }
     render(ui.i === i ? undefined : false)
   },
-  restadd: () => { ui.rest = Math.max(ui.rest, Date.now()) + 3e4; ui.rang = false }, restoff: () => { ui.rest = 0; render() },
+  restadd: n => { ui.rest = Math.max(Date.now(), Math.max(ui.rest, Date.now()) + n * 1000); if (n > 0) ui.rang = false; $('#clock').textContent = clock() },
+  rests: k => { const w = k ? null : active(), s = w || E.session(k, planCtx(k)); ui.rs = { k, r: { ...E.REST, ...s.rest }, own: !!prefs().rest }; restSheet() },
+  rs: (x, n) => { const r = ui.rs.r; r[x] = Math.min(x === 'm' ? 300 : 360, Math.max(x === 'm' ? 0 : 30, r[x] + +n)); ui.rs.own = true; restSheet() },
+  rsfit: () => { const { s, mins } = restJob(); ui.rs.r = E.fitRest(s, mins); ui.rs.own = false; restSheet() },
+  rssave: () => { const { r, own } = ui.rs; setPref({ rest: own ? r : null }); const w = active(); if (w && !w.circuit) { w.rest = r; save(w) } sheet.close(); render(); toast(own ? 'Saved. Your timer uses these now.' : 'Rests fit your time again') }, restoff: () => { ui.rest = 0; render() },
   swap: () => swapSheet(active()), hurts: () => { const w = active(); S.put('pain', S.uid(), { d: TODAY(), lift: w.items[ui.i].lift }); swapSheet(w, true) },
   swapto: id => { const w = active(), x = w.items[ui.i], ok = x.sets.filter(s => s.ok), rest = x.sets.length - ok.length; if ($('#always')?.checked) setSpot(x.slot, id); if (ok.length) { x.sets = ok; w.items.splice(++ui.i, 0, { slot: x.slot, main: x.main, lift: id, sets: Array.from({ length: Math.max(1, rest) }, () => ({})) }) } else { x.lift = id; delete x.warm; x.sets = x.sets.map(() => ({})) } save(w); pick(w, ui.i, 0); sheet.close(); render(false) },
   droplift: () => { const w = active(), x = w.items[ui.i], ok = x.sets.filter(s => s.ok); if (ok.length) x.sets = ok; else if (w.items.length > 1) w.items.splice(ui.i, 1); save(w); const n = E.nextSet(w) || [0, 0]; pick(w, ...n); sheet.close(); render(false) },
-  addlift: () => { const c = ctx(active().place); open(`<h2>Add a lift</h2><div class="card">${LIFTS.filter(l => E.doable(l, c.place, c.profile, []) && !active().items.some(i => i.lift === l.id)).sort((a, b) => a.name < b.name ? -1 : 1).map(l => `<button class="row" data-a="putlift:${l.id}"><span><b>${l.name}</b><small>${l.m[0][0]}</small></span></button>`).join('')}</div>`) },
+  addlift: () => { const c = ctx(active().place), free = l => !active().items.some(i => i.lift === l.id); open(`<h2>Add a lift</h2>${liftFind}${liftList(anyLift(c, free, E.sorePlaces(c.pains, c.today)), 'putlift')}`) },
   putlift: id => { const w = active(); w.items.push({ slot: null, lift: id, sets: [{}, {}, {}] }); save(w); pick(w, w.items.length - 1, 0); sheet.close(); render(false) },
   finish: () => { const w = active(), n = w.items.reduce((s, i) => s + i.sets.filter(x => x.ok).length, 0), left = E.nextSet(w); if (!n) return open('<h2>Nothing logged</h2><p>Close this workout without saving it?</p><button class="wide bad" data-a="discard">Close it</button>'); if (left && !ui.sure) return open(`<h2>Finish early?</h2><p>You have sets left. What you logged will be saved.</p><button class="go wide" data-a="finishnow">Finish</button>`); A.finishnow() },
   finishnow: () => { const w = active(); w.items = w.items.map(i => ({ ...i, sets: i.sets.filter(s => s.ok) })).filter(i => i.sets.length); w.done = true; w.end = Math.min(Date.now(), w.start + 3 * 36e5); save(w); ui.lift = false; ui.rest = 0; ui.tab = 'today'; wake?.release?.(); render(false); finishSheet(w) },
@@ -805,7 +841,7 @@ document.addEventListener('click', e => {
   const c = e.target.closest('[data-chips] button'); if (c) { const box = c.parentNode; if ('many' in box.dataset) c.setAttribute('aria-pressed', c.getAttribute('aria-pressed') !== 'true'); else box.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', b === c)); return }
   const b = e.target.closest('[data-a]'); if (!b) return; const [a, ...args] = b.dataset.a.split(':'); ui.btn = b; A[a]?.(...args)
 })
-document.addEventListener('input', e => { if (e.target.id === 'q') { clearTimeout(ui.qt); ui.qt = setTimeout(() => { const q = $('#q'); if (q) $('#res').innerHTML = results(q.value) }, 90) } if (e.target.dataset.g) { snap().res.items[e.target.dataset.g].g = Math.min(5000, Math.max(0, num(e.target.value) || 0)); gsum() } if (e.target.id === 'x') { ui.x = num(e.target.value) || 0; xsum() } })
+document.addEventListener('input', e => { if (e.target.id === 'lq') return findLift(e.target.value); if (e.target.id === 'q') { clearTimeout(ui.qt); ui.qt = setTimeout(() => { const q = $('#q'); if (q) $('#res').innerHTML = results(q.value) }, 90) } if (e.target.dataset.g) { snap().res.items[e.target.dataset.g].g = Math.min(5000, Math.max(0, num(e.target.value) || 0)); gsum() } if (e.target.id === 'x') { ui.x = num(e.target.value) || 0; xsum() } })
 document.addEventListener('change', async e => {
   if ('gym' in e.target.dataset) { const on = gymGear(e.target.value); e.target.form.querySelectorAll('[data-chips=gymHas] button').forEach(b => b.setAttribute('aria-pressed', on.includes(b.dataset.v))); return }
   if (e.target.id === 'shota' || e.target.id === 'shotb') { const top = sheet.scrollTop; await compareSheet($('#shota').value, $('#shotb').value); sheet.scrollTop = top; return }

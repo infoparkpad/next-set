@@ -380,14 +380,18 @@ function mine(plan, ctx) {
 }
 /** A workout for today. `ctx.usual` turns the weekly adjusting off. */
 export function session(plan, ctx) {
+  const s = plain(plan, ctx.prefs?.rest ? { ...ctx, rest: ctx.prefs.rest } : ctx)
+  return s.circuit ? s : { ...s, rest: ctx.prefs?.rest || fitRest(s, ctx.time || ctx.profile.minutes || 60) }
+}
+function plain(plan, ctx) {
   let s = base(plan, ctx); if (GYM.includes(plan) && !ctx.usual) s = adapt(s, ctx)
   if (ctx.feel === 'low') s = { ...s, light: true, items: s.items.map(i => ({ ...i, sets: empty(Math.max(2, i.sets.length - 1)) })) }
-  return ctx.time ? trim(s, ctx.time) : s
+  return ctx.time ? trim(s, ctx.time, ctx.rest) : s
 }
 /** Fits the time there is. The extras go first, then a set at a time, so the big lifts are what is left. */
-function trim(s, time) {
+function trim(s, time, rest) {
   let items = s.items.map(i => ({ ...i })), cut = []
-  const over = () => minutes({ ...s, items }) > time + 2
+  const over = () => minutes({ ...s, rest, items }) > time + 2
   while (over() && items.length > 2) { let k = items.findLastIndex(i => !i.main); if (k < 0 || s.circuit) k = s.circuit ? -1 : items.length - 1; if (k < 0) break; cut.push(items[k].lift); items.splice(k, 1) }
   while (over() && items.some(i => i.sets.length > 2)) items = items.map(i => i.sets.length > 2 ? { ...i, sets: empty(i.sets.length - 1) } : i)
   return cut.length ? { ...s, items, cut } : { ...s, items }
@@ -396,7 +400,7 @@ export function base(plan, ctx) {
   if (ctx.prefs.plans?.[plan]) return mine(plan, ctx)
   if (isHomeGym(plan)) return atHome(plan, ctx)
   const count = { 20: 3, 30: 4, 45: 5, 60: 6, 75: 7 }[Math.max(ctx.time || 0, ctx.profile.minutes || 60)] || 6, seen = ctx.workouts.filter(w => w.done).length, items = []
-  const time = ctx.time || ctx.profile.minutes || 60, room = (l, n) => minutes({ plan, items: [...items, { lift: l.id, sets: empty(n) }] }) <= time + 2 // past the usual count, a lift goes in only if there is time for it
+  const time = ctx.time || ctx.profile.minutes || 60, room = (l, n) => minutes({ plan, rest: ctx.rest || TIGHT, items: [...items, { lift: l.id, sets: empty(n) }] }) <= time + 2 // past the usual count, a lift goes in only if there is time for it
   for (const s of slotsOf(plan)) {
     const l = liftFor(s, plan, ctx); if (!l || items.some(i => i.lift === l.id)) continue
     if (items.length >= count && !PLAN[plan].circuit && !(seen >= 4 && room(l, s.sets))) break
@@ -416,15 +420,35 @@ export function nextSet(w) {
   else for (let i = 0; i < w.items.length; i++) { const s = w.items[i].sets.findIndex(x => !x.ok); if (s >= 0) return [i, s] }
   return null
 }
+/** Seconds of rest: h for squats and deadlifts, b for other big lifts, s for small ones. m is walking to the next lift and setting it up.
+ *  Resting over 60 seconds builds a little more muscle and past 90 adds little (Singer 2024), so a short day never goes under LEAST. */
+export const REST = { h: 180, b: 150, s: 90, m: 90 }, LEAST = { h: 120, b: 90, s: 60 }
+// A bit shorter than usual. Better than leaving a muscle out.
+const TIGHT = { h: 150, b: 120, s: 75 }
+export const restKind = id => { const g = LIFT[id].g; return ['squat', 'hinge'].includes(g) ? 'h' : ['press', 'incline', 'row', 'pulldown', 'ohp', 'quads', 'glutes'].includes(g) ? 'b' : 's' }
 export function restFor(w, i) {
   if (w.circuit) return nextSet(w)?.[0] === 0 ? 75 : 15
-  const g = LIFT[w.items[i].lift].g
-  return ['squat', 'hinge'].includes(g) ? 180 : ['press', 'incline', 'row', 'pulldown', 'ohp', 'quads', 'glutes'].includes(g) ? 150 : 90
+  const r = { ...REST, ...w.rest }, x = w.items[i]; return x.sets.length && x.sets.every(s => s.ok) ? r.m : r[restKind(x.lift)]
+}
+/** Seconds still to go, by what they are spent on. About 45 seconds a set, and 90 to warm up for a main lift. */
+export function timeParts(s, rest = s.rest) {
+  const r = { ...REST, ...rest }, t = { lift: 0, rest: 0, move: 0, warm: 0 }
+  for (const x of s.items) {
+    const n = x.sets.filter(y => !y.ok).length, began = n < x.sets.length; if (!n) continue
+    t.lift += n * 45; t.rest += (began ? n : n - 1) * r[restKind(x.lift)]
+    if (!began) { t.move += r.m; if (x.main && LIFT[x.lift].unit !== 'bw') t.warm += 90 }
+  }
+  return { ...t, all: t.lift + t.rest + t.move + t.warm }
+}
+/** The usual rests, or shorter ones if that is what it takes to finish in time. */
+export function fitRest(s, mins, m = REST.m) {
+  let r; for (let k = 1; k > .3; k -= .05) { r = { m }; for (const x of ['h', 'b', 's']) r[x] = Math.max(LEAST[x], Math.round(REST[x] * k / 15) * 15); if (timeParts(s, r).all <= mins * 60) break }
+  return r
 }
 /** Roughly how long it takes, with rests. */
 export function minutes(s) {
   if (s.circuit) { const n = s.items.reduce((t, i) => t + i.sets.length, 0), rounds = Math.max(0, ...s.items.map(i => i.sets.length)); return Math.round((n * 55 + rounds * 60) / 60) }
-  return Math.round(s.items.reduce((t, x, i) => t + 60 + x.sets.length * (45 + restFor(s, i) * .8), 0) / 60)
+  return Math.round(timeParts(s).all / 60)
 }
 /** The next seven days: gym days spaced out, short home days in between. */
 export function week(ctx) {
