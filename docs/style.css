@@ -83,3 +83,4 @@ button.done{background:var(--good);color:var(--bg);border-color:transparent}
 .yday summary small{display:block;font:400 15px/1.35 system-ui,sans-serif;margin-top:4px}
 .flip{display:grid;grid-template-columns:44px 1fr 44px;align-items:center;margin:-6px -8px 4px}.now .flip h2{margin:0;text-align:center}.flip button{border:0;padding:0;display:grid;place-items:center;color:var(--mute);min-height:44px}.flip h2+button:not(.plus) svg{transform:scaleX(-1)}.flip .plus{font-size:26px;font-weight:400}.sofar{text-align:center;margin:0 0 10px}
 .links{display:flex;justify-content:space-between;gap:12px;margin-top:4px}.quiet{margin-top:4px}
+.bars{margin:18px 0 6px}.bars .macro+.macro{margin-top:18px}
