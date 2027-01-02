@@ -199,7 +199,7 @@ function showLift(id) {
 /* ---------- workout in progress ---------- */
 const save = w => S.put('workout', w.id, w)
 function pick(w, i, s) {
-  ui.i = i; ui.s = s; const x = w.items[i], l = E.LIFT[x.lift], cur = x.sets[s], before = x.sets.slice(0, s).filter(y => y.ok).at(-1), g = ui.g = E.suggest(l.id, ctx(w.place))
+  const x = w.items[i], l = E.LIFT[x.lift]; if (ui.badOn !== l.id) { ui.bad = ''; ui.badOn = l.id } ui.i = i; ui.s = s; const cur = x.sets[s], before = x.sets.slice(0, s).filter(y => y.ok).at(-1), g = ui.g = E.suggest(l.id, ctx(w.place))
   ui.v = cur?.ok ? { w: cur.w, r: cur.r, left: cur.left ?? null } : before ? { w: before.w, r: Math.max(1, before.left === 0 ? before.r - 1 : before.r), left: null } : { w: g.w, r: g.r, left: null }
 }
 // A new weight brings new reps, unless the person already set the reps themselves.
@@ -246,13 +246,15 @@ function allDone() {
   const w = active(); if (!w || E.nextSet(w) || sheet.open) return; const n = w.items.reduce((t, i) => t + i.sets.filter(s => s.ok).length, 0)
   open(`<h2>All sets done</h2><p>That's ${n} ${n === 1 ? 'set' : 'sets'} of ${E.doneName(w)}. Finish to save it and see your summary.</p><button class="go wide" data-a="finishnow">Finish workout</button><div class="two" style="margin-top:10px"><button data-a="addlift">Add another lift</button><button data-a="close">Not yet</button></div>`)
 }
+/** Good form or bad form, right under the figure. Bad form opens on the first common mistake. */
+const formPart = l => !l.bad.length ? '' : `<div class="seg form"><button data-a="form::" aria-pressed="${!ui.bad}">Good form</button><button data-a="form:${l.bad[0][0]}" aria-pressed="${!!ui.bad}">Bad form</button></div>${ui.bad ? `<div class="mist"><p class="mute">Common mistakes. Tap one to see it.</p><div class="chips">${l.bad.map(b => `<button data-a="form:${b[0]}" aria-pressed="${ui.bad === b[0]}">${b[2]}</button>`).join('')}</div></div>` : ''}`
 function vLift(w) {
   if (!w.items[ui.i]) ui.i = 0; if (!ui.v) { const n = E.nextSet(w) || [0, 0]; pick(w, ...n) }
   const x = w.items[ui.i], l = E.LIFT[x.lift], rg = E.range(l.id, ctx(w.place)), cur = x.sets[ui.s], v = ui.v, secs = /Count seconds/.test(l.why), done = !E.nextSet(w), ups = x.main && !w.circuit && !x.sets.some(y => y.ok) ? E.warmup(l, ui.g.w, w.items.slice(0, ui.i).some(y => y.sets.some(z => z.ok) && E.LIFT[y.lift].m[0][0] === l.m[0][0])) : [], warm = warmRow(w, x, l, ups), word = w.circuit ? 'round' : 'set', did = x.sets.filter((s, i) => s.ok && i !== ui.s), sofar = did.length ? repsOf(l, did) : '', m2 = E.mate(w, ui.i), ahead = m2 >= 0 && !!w.items[m2].sets[ui.s]?.ok
   return `<div class="top" style="margin-bottom:0"><button class="ico" data-a="leave" aria-label="Leave workout open">${I.prev}</button><b style="flex:1">${E.doneName(w)}</b><button data-a="finish" class="${done ? 'go' : ''}">Finish</button></div>
   <div class="strip">${w.items.map((y, i) => `<button data-a="goto:${i}" aria-label="${E.LIFT[y.lift].name}" ${i === ui.i ? 'aria-current="true"' : ''} style="--w:${y.sets.filter(s => s.ok).length / y.sets.length * 100}%"><i></i></button>`).join('')}</div>
-  ${stage(l.id)}
-  ${l.clip ? '<p class="mute" style="margin:0">The figure uses the plate version. Your legs move the same way.</p>' : ''}<h1 style="margin-top:4px">${l.name}</h1><p class="mute" style="margin:4px 0 0">${esc(ui.g.why)}${rg.by === 'habit' && l.unit !== 'bw' ? ` You usually do about ${rg.does} reps here, so I aim for ${rg.lo} to ${rg.hi}.` : ''}</p>
+  ${stage(l.id, ui.bad ? `data-bad="${ui.bad}"` : '')}
+  ${formPart(l)}${l.clip ? '<p class="mute" style="margin:0">The figure uses the plate version. Your legs move the same way.</p>' : ''}<h1 style="margin-top:4px">${l.name}</h1><p class="mute" style="margin:4px 0 0">${esc(ui.g.why)}${rg.by === 'habit' && l.unit !== 'bw' ? ` You usually do about ${rg.does} reps here, so I aim for ${rg.lo} to ${rg.hi}.` : ''}</p>
   ${S.list('workout').some(y => y.done) || w.items.some(y => y.sets.some(s => s.ok)) ? '' : '<p>Do your set first. Then fix the weight and reps below, tap how many more you could have done, and log it.</p>'}
   ${choice(w, x, l)}${warm}
   <section class="now"><div class="flip">${ui.s ? `<button data-a="set:${ui.s - 1}" aria-label="Back to ${word} ${ui.s}">${I.prev}</button>` : '<span></span>'}<h2 id="now">${nowLine()}</h2>${ui.s < x.sets.length - 1 ? `<button data-a="set:${ui.s + 1}" aria-label="On to ${word} ${ui.s + 2}">${I.prev}</button>` : `<button data-a="addset" class="plus" aria-label="Add a ${word}">+</button>`}</div>${sofar ? `<p class="mute sofar">So far: ${sofar}</p>` : ''}${m2 >= 0 && !done ? `<p class="sofar"><b>Superset.</b> ${ahead ? `After this set, rest ${mmss({ ...E.REST, ...w.rest }.s)}.` : `After this set, go straight to ${low(E.LIFT[w.items[m2].lift].name)}.`}</p>` : ''}
@@ -813,7 +815,7 @@ const A = {
   eswap: (k, i) => pickSheet(k, +i), eadd: k => pickSheet(k, planOf(k).length),
   eput: (k, i, id) => { const x = planOf(k); x[i] = x[i] ? { ...x[i], lift: id } : { slot: null, main: false, lift: id, sets: 3 }; setPlan(k, x); editSheet(k) },
   ereset: k => { const was = prefs().plans[k]; setPlan(k, null); editSheet(k); toast('Back to the suggested plan', () => { setPlan(k, was); if (sheet.open) editSheet(k) }) },
-  form: id => { const h = sheet.querySelector('[data-stage]'); h.dataset.bad = id; sheet.querySelectorAll('[data-a^="form:"]').forEach(b => b.setAttribute('aria-pressed', b.dataset.a === (id ? 'form:' + id : 'form::'))); mount() },
+  form: id => { if (!sheet.open) { readDials(); ui.bad = id; return render() } const h = sheet.querySelector('[data-stage]'); h.dataset.bad = id; sheet.querySelectorAll('[data-a^="form:"]').forEach(b => b.setAttribute('aria-pressed', b.dataset.a === (id ? 'form:' + id : 'form::'))); mount() },
   begin: k => { if (active()) return A.resume(); const { missing, ...plan } = E.session(k, planCtx(k)), w = { id: S.uid(), d: TODAY(), start: Date.now(), done: false, ...plan, time: +forToday('time') || profile().minutes || 60, v: 2 }; save(w); ui.v = null; ui.lift = true; ui.rest = 0; sheet.close(); render(false); awake() },
   resume: () => { ui.lift = true; ui.v = null; if (sheet.open) sheet.close(); render(false); awake() }, leave: () => { ui.lift = false; wake?.release?.(); render(false) },
   goto: i => { const w = active(), s = w.items[i].sets.findIndex(x => !x.ok); pick(w, +i, s < 0 ? 0 : s); render(false) }, set: s => { pick(active(), ui.i, +s); render() }, addset: () => { const w = active(); w.items[ui.i].sets.push({}); w.items[ui.i].count = 1; save(w); pick(w, ui.i, w.items[ui.i].sets.length - 1); render() },
