@@ -86,3 +86,4 @@ button.done{background:var(--good);color:var(--bg);border-color:transparent}
 .super{margin:14px 0 0}.yday .row{border:0;padding:0}.yday .row b{font:600 24px/1.15 var(--big)}.yday .row small{font-size:15px;margin-top:4px}
 #recap~h3{margin:24px 0 4px}#recap~.bars{margin:0}#recap~h3+.bars .macro:first-child{margin-top:6px}
 .form{margin:0 0 14px}.mist{margin:-4px 0 14px}.mist p{margin:0 0 6px}.mist .chips{margin:0}
+#res .sum{margin:12px 0 0}

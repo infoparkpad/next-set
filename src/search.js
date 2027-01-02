@@ -33,6 +33,6 @@ export function search(q, ix, first = [], max = 30, costco = false) {
   const get = ([i]) => i < own.length ? first[i] : row(ix.rows[i - own.length]), sort = a => a.sort((x, y) => y[1] - x[1])
   const all = hits.filter(h => h[2] === full); if (all.length || !hits.length) return { list: sort(all).slice(0, max).map(get), close: false }
   // Nothing has every word, so show the best of each near miss: the right brand, and the right kind.
-  const worth = s => idf.reduce((t, x, j) => t + (s >> j & 1 ? x : 0), 0), sets = [...new Set(hits.map(h => h[2]))].sort((a, b) => worth(b) - worth(a)), keep = []; for (const s of sets) if (worth(s) >= worth(full) * .4 && keep.length < 3 && !keep.some(k => (k & s) === s)) keep.push(s)
+  const weak = ws.map(w => ws.length > 2 && /^(everything|plain|original|classic|homemade|fresh|regular|style|large|small|on|in|from)$/.test(w) ? .2 : 1), worth = s => idf.reduce((t, x, j) => t + (s >> j & 1 ? x * weak[j] : 0), 0), sets = [...new Set(hits.map(h => h[2]))].sort((a, b) => worth(b) - worth(a)), keep = []; for (const s of sets) if (worth(s) >= worth(full) * .4 && keep.length < 3 && !keep.some(k => (k & s) === s)) keep.push(s)
   const groups = keep.map(s => sort(hits.filter(h => h[2] === s))), list = []; for (let i = 0; i < 10; i++) for (const g of groups) if (g[i]) list.push(get(g[i])); return { list: list.slice(0, max), close: true }
 }

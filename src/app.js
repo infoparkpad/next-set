@@ -3,6 +3,7 @@ import * as E from './engine.js'
 import * as AL from './alert.js'
 import { COMMON } from './foods.js'
 import * as F from './search.js'
+import { mix, total } from './mix.js'
 import { LIFTS } from './lifts.js'
 import * as R from './import.js'
 import * as P from './shots.js'
@@ -364,7 +365,9 @@ function results(q) {
   const parsed = E.readFood(q), t = q.trim().toLowerCase()
   if (parsed) { found = [parsed]; return `<h2>Add this?</h2><div class="card">${foodRow({ ...parsed, per: `${parsed.c} g carbs, ${parsed.f} g fat` }, 'pickfood', 0)}</div>` }
   const mine = saved(), got = t ? F.search(t, foodIx, [...mine, ...COMMON.filter(f => !mine.some(m => m.name === f.name))], 30, prefs().costco !== false) : null; found = got ? got.list : []
-  return t ? `<div class="card" style="margin-top:12px">${got.close && found.length ? '<p class="mute">No exact match. These are the closest.</p>' : ''}${found.map((f, i) => foodRow(f, 'pickfood', i)).join('') || (foodIx ? '<p class="mute">Nothing by that name. Scan it, or type the numbers in.</p>' : '<p class="mute">Loading the food list…</p>')}</div>` : ''
+  // A meal made of parts. First when nothing matched, otherwise under the best matches.
+  const sum = t && !found.some(f => f.name.toLowerCase() === t) ? mix(q) : null, at = !sum ? -1 : got.close || !found.length ? 0 : sum.parts.length > 3 || /\b(and|with|on)\b|&|\d/.test(t) ? Math.min(3, found.length) : -1; if (at >= 0) found.splice(at, 0, sum)
+  return t ? `<div class="card" style="margin-top:12px">${got.close && found.length > (at === 0 ? 1 : 0) && at !== 0 ? '<p class="mute">No exact match. These are the closest.</p>' : ''}${found.map((f, i) => f.parts ? `<p class="mute sum">Added up from the parts. Tap to change.</p>${foodRow(f, 'pickfood', i)}${i === 0 && found.length > 1 ? '<p class="mute sum">Or pick something close.</p>' : ''}` : foodRow(f, 'pickfood', i)).join('') || (foodIx ? '<p class="mute">Nothing by that name. Scan it, or type the numbers in.</p>' : '<p class="mute">Loading the food list…</p>')}</div>` : ''
 }
 function vFood() {
   loadFoods()
@@ -378,6 +381,12 @@ function vFood() {
   <section class="part"><h2>${d === TODAY() ? 'Eaten today' : `Eaten ${day}`}</h2>${foods.length ? `<p class="mute">These count. Tap one to change or delete it.</p>${MEALS.map((m, k) => { const f = foods.filter(x => x.meal === k); return f.length ? `<h3 class="meal"><span>${m}</span>${f.length > 1 ? `<span class="mute">${n0(E.sumFood(f).kcal)} calories</span>` : ''}</h3>${f.map(x => foodRow(x, 'editfood', x.id)).join('')}${f.length > 1 ? `<button class="link" data-a="savemeal:${k}">Save as one meal</button>` : ''}` : '' }).join('')}` : `<p class="mute">Nothing logged.</p>`}</section>
   ${before.length || quick.length ? `<section class="part"><h2>Add again</h2><p class="mute">Foods you've had before. These don't count until you tap Add.</p>${before.map(([m, k, f]) => addRow(`${d === TODAY() ? "Yesterday's" : "The day before's"} ${m.toLowerCase()}`, f.map(x => x.name).join(', '), E.sumFood(f).kcal, `copy:${k}`)).join('')}${quick.map((f, i) => addRow(f.name, `${f.per ? f.per + ', ' : ''}${f.p} g protein`, f.kcal, `quick:${i}`)).join('')}</section>` : ''}`
 }
+/** A meal from its parts: change any amount before it is logged. */
+function mixSheet(f) {
+  ui.mix = f
+  open(`<h2>${esc(f.name)}</h2><p class="mute">My guess at the amounts. Fix any that are off.</p>${f.parts.map((x, i) => `<div class="count1"><p><b>${x.name}</b><small>1 ${x.one}, ${n0(x.kcal)} calories</small></p><button data-a="part:${i}:-1" aria-label="Less ${x.name}">−</button><span class="num" id="mx${i}"></span><button data-a="part:${i}:1" aria-label="More ${x.name}">+</button></div>`).join('')}<p id="mxsum" class="num" style="font-size:22px;margin-top:14px"></p>${chips('meal', MEALS.map((m, i) => [String(i), m]), String(mealNow()))}<button class="go wide" data-a="addmix">Add</button>`); mixSum()
+}
+const mixSum = () => { const t = total(ui.mix.name, ui.mix.parts); t.parts.forEach((x, i) => { $('#mx' + i).textContent = x.n }); $('#mxsum').textContent = `${n0(t.kcal)} calories, ${t.p} g protein, ${t.c} g carbs, ${t.f} g fat` }
 function amountSheet(f, edit) {
   ui.f = f; ui.x = edit?.x || 1; ui.edit = edit
   open(`<h2>${esc(f.name)}</h2><p class="mute">${esc(f.per || '1 serving')}</p>${f.how ? `<p>${esc(f.how)}</p>` : ''}<div class="dial" style="margin-bottom:12px"><button data-a="dx:-1" aria-label="Less">−</button><div><input id="x" inputmode="decimal" value="${ui.x}" aria-label="How many"><span>how many</span></div><button data-a="dx:1" aria-label="More">+</button></div><p id="xsum" class="num" style="font-size:22px"></p>${chips('meal', MEALS.map((m, i) => [String(i), m]), String(edit?.meal ?? mealNow()))}<button class="go wide" data-a="addfood">${edit ? 'Save' : 'Add'}</button>${edit ? '<button class="link bad" data-a="delfood">Delete</button>' : ''}`); xsum()
@@ -877,7 +886,8 @@ const A = {
   keyoff: () => { S.setPhotoKey(''); localStorage.removeItem('gemini-model'); settings() }, keyset: () => { ui.keyFor = ''; keySheet() },
   byhand: () => { ui.copy = { ask: ASK }; open(`<h2>Ask Claude in a chat</h2><p>Send Claude a photo of your plate with this message:</p><code>${ASK}</code><button class="wide" data-a="copytext:ask">Copy message</button><p style="margin-top:14px">Then paste the reply into the search box here. Photo estimates often come out low, so mention oil, butter and sauces.</p>`) },
   copytext: async k => { const b = ui.btn; try { await navigator.clipboard.writeText(ui.copy[k]); if (b) { const was = b.textContent; if (was !== 'Copied') { b.textContent = 'Copied'; b.classList.add('done'); setTimeout(() => { b.textContent = was; b.classList.remove('done') }, 2500) } } } catch { sheet.querySelectorAll('details').forEach(d => { d.open = true }); toast('Press and hold the text to copy it') } },
-  quick: i => { eat(quick[i]); render() }, pickfood: i => amountSheet(found[i]), editfood: id => { const f = S.get(id), x = f.x || 1; amountSheet({ name: f.name, per: f.per, kcal: f.kcal / x, p: f.p / x, c: f.c / x, f: f.f / x }, f) },
+  quick: i => { eat(quick[i]); render() }, pickfood: i => found[i].parts ? mixSheet(found[i]) : amountSheet(found[i]), part: (i, d) => { const x = ui.mix.parts[i]; x.n = Math.max(0, x.n + d * x.step); mixSum() },
+  addmix: () => { const { parts, ...f } = total(ui.mix.name, ui.mix.parts); if (!f.kcal) return toast('Add at least one part.'); eat(f, 1, +picked(sheet, 'meal')); sheet.close(); render() }, editfood: id => { const f = S.get(id), x = f.x || 1; amountSheet({ name: f.name, per: f.per, kcal: f.kcal / x, p: f.p / x, c: f.c / x, f: f.f / x }, f) },
   dx: d => { ui.x = Math.max(.25, (num($('#x').value) ?? ui.x) + d * (ui.x < 1 || (ui.x === 1 && d < 0) ? .25 : .5)); $('#x').value = ui.x; xsum() },
   addfood: () => { const meal = +picked(sheet, 'meal'), f = ui.f, x = ui.x = num($('#x').value) || 1, e = ui.edit; if (e) S.put('food', e.id, { ...e, x, meal, kcal: Math.round(f.kcal * x), p: Math.round(f.p * x), c: Math.round(f.c * x), f: Math.round(f.f * x) }); else eat(f, x, meal); sheet.close(); render() },
   delfood: () => { const id = ui.edit.id; S.del(id); sheet.close(); render(); toast('Deleted', () => S.undel(id)) },
