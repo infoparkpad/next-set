@@ -262,4 +262,5 @@ tesseract.js, tesseract.js-core and Tesseract OCR (Apache License 2.0), used to 
 ========
 Food list (food/foods-*.txt)
 Packaged products: Open Food Facts contributors, https://world.openfoodfacts.org, under the Open Database License 1.0 (https://opendatacommons.org/licenses/odbl/1-0/). Contents under the Database Contents License 1.0. This list is a reduced copy made by tools/foods.py and is available under the same license.
+Checked labels and cooked meals: US Department of Agriculture, Agricultural Research Service, FoodData Central, Branded Foods (October 2026) and FNDDS (October 2024). https://fdc.nal.usda.gov. Public domain (CC0 1.0).
 Basic foods: US Department of Agriculture, Agricultural Research Service, National Nutrient Database for Standard Reference, Release 28. Public domain.

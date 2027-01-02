@@ -5,7 +5,7 @@ const db = { [A]: new Map(), [B]: new Map() }, keys = { [A]: sha(STEP) }, enc = 
 ;(async () => {
   const b = await chromium.launch()
   const phone = async () => {
-    const c = await b.newContext({ ...devices['iPhone 13'], serviceWorkers: 'block', acceptDownloads: true }), p = await c.newPage(); p.setDefaultTimeout(8000); p.on('pageerror', e => errs.push(e.message))
+    const c = await b.newContext({ ...devices['iPhone 13'], serviceWorkers: 'block', acceptDownloads: true }), p = await c.newPage(); p.setDefaultTimeout(8000); p.addInitScript(() => new MutationObserver(() => { if (document.querySelector('dialog[open] #recap')) document.querySelector('dialog').close() }).observe(document, { subtree: true, childList: true, attributes: true })); p.on('pageerror', e => errs.push(e.message))
     await c.route('https://*.supabase.co/**', r => { const q = r.request(), u = q.url(), m = q.method(), H = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': '*' }, say = (x, status = 200) => r.fulfill({ status, headers: H, contentType: 'application/json', body: JSON.stringify(x) })
       if (m === 'OPTIONS') return r.fulfill({ status: 204, headers: H })
       if (u.includes('/signup')) { ups++; return say({ id: A, aud: 'authenticated', role: '', email: 'x@example.invalid', identities: [], confirmation_sent_at: '2026-01-01T00:00:00Z', created_at: '2026-01-01T00:00:00Z' }) }

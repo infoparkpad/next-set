@@ -1,7 +1,7 @@
 const { chromium, devices } = require('playwright'), U = process.argv[3] || 'https://next-set-app-ss8q.netlify.app/', O = process.argv[2], errs = []
 ;(async () => {
   const b = await chromium.launch({ proxy: process.env.HTTPS_PROXY ? { server: process.env.HTTPS_PROXY, bypass: '127.0.0.1' } : undefined, args: ['--use-gl=swiftshader', '--enable-unsafe-swiftshader'] })
-  const phone = async () => { const c = await b.newContext({ ...devices['iPhone 13'], timezoneId: 'America/New_York' }), p = await c.newPage(); p.setDefaultTimeout(12000); p.on('pageerror', e => errs.push(e.message)); p.on('console', m => m.type() === 'error' && errs.push(m.text())); await p.goto(U); await p.waitForSelector('form'); return p }
+  const phone = async () => { const c = await b.newContext({ ...devices['iPhone 13'], timezoneId: 'America/New_York' }), p = await c.newPage(); p.setDefaultTimeout(12000); p.addInitScript(() => new MutationObserver(() => { if (document.querySelector('dialog[open] #recap')) document.querySelector('dialog').close() }).observe(document, { subtree: true, childList: true, attributes: true })); p.on('pageerror', e => errs.push(e.message)); p.on('console', m => m.type() === 'error' && errs.push(m.text())); await p.goto(U); await p.waitForSelector('form'); return p }
   const signin = async p => { await p.fill('[name=email]', 'walkthrough@example.invalid'); await p.fill('[name=pass]', 'Throwaway-test-2718'); await p.click('button[value=in]') }
   const a = await phone(), next = () => a.click('form button.go')
   await next(); for (const [k, v] of [['ft', 5], ['in', 11], ['weight', 185], ['age', 35]]) await a.fill(`[name=${k}]`, String(v)); for (let i = 0; i < 5; i++) await next()

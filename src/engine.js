@@ -360,7 +360,7 @@ const ALT = { pulldown: ['row'], quads: ['squat'], hams: ['hinge', 'glutes'], in
 const empty = n => Array.from({ length: n }, () => ({}))
 /** The gym day, rebuilt from what is at home. `missing` holds the lifts with no home version. */
 function atHome(plan, ctx) {
-  const gym = session(plan[1], ctx), sore = sorePlaces(ctx.pains, ctx.today), items = [], missing = []
+  const gym = session(plan[1], pairing(ctx) ? { ...ctx, time: 0, prefs: { ...ctx.prefs, supersets: false } } : ctx), sore = sorePlaces(ctx.pains, ctx.today), items = [], missing = []
   for (const x of gym.items) {
     const g = LIFT[x.lift].g, l = [g, ...(ALT[g] || [])].flatMap(k => choices(k, 'home', ctx.profile, sore)).sort((a, b) => (a.unit === 'bw') - (b.unit === 'bw')).find(l => !items.some(i => i.lift === l.id))
     if (l) items.push({ slot: `${plan}-${g}`, main: x.main, lift: l.id, sets: empty(3) }); else missing.push(x.lift)
@@ -380,21 +380,49 @@ function mine(plan, ctx) {
 }
 /** A workout for today. `ctx.usual` turns the weekly adjusting off. */
 export function session(plan, ctx) {
-  const s = plain(plan, ctx.prefs?.rest ? { ...ctx, rest: ctx.prefs.rest } : ctx); if (ctx.prefs?.nowarm) s.nowarm = true
-  return s.circuit ? s : { ...s, rest: ctx.prefs?.rest || fitRest(s, ctx.time || ctx.profile.minutes || 60) }
+  const own = ctx.prefs?.rest, t = ctx.time || ctx.profile.minutes || 60, s = plain(plan, { ...ctx, rest: own || (t <= 30 ? SHORT : t <= 45 ? TIGHT : undefined) }); if (ctx.prefs?.nowarm) s.nowarm = true
+  return s.circuit ? s : { ...s, rest: own || fitRest(s, t) }
 }
 function plain(plan, ctx) {
-  let s = base(plan, ctx); if (GYM.includes(plan) && !ctx.usual) s = adapt(s, ctx)
+  const two = pairing(ctx) && !ctx.prefs.plans?.[plan], time = ctx.time || (two ? ctx.profile.minutes : 0) // a superset starts from the full list, then trims
+  let s = base(plan, two ? { ...ctx, time: 60, rest: undefined } : ctx); if (GYM.includes(plan) && !ctx.usual) s = adapt(s, ctx)
+  if (two) s = pairUp(s, ctx)
   if (ctx.feel === 'low') s = { ...s, light: true, items: s.items.map(i => ({ ...i, sets: empty(Math.max(2, i.sets.length - 1)) })) }
-  return ctx.time ? trim(s, ctx.time, ctx.rest) : s
+  return time ? trim(s, time, ctx.rest) : s
 }
-/** Fits the time there is. The extras go first, then a set at a time, so the big lifts are what is left. */
+/** Fits the time there is. The extras go first, then a set at a time, so the big lifts are what is left. A superset is cheap, so it outlasts the third big lift. */
 function trim(s, time, rest) {
   let items = s.items.map(i => ({ ...i })), cut = []
-  const over = () => minutes({ ...s, rest, items }) > time + 2
-  while (over() && items.length > 2) { let k = items.findLastIndex(i => !i.main); if (k < 0 || s.circuit) k = s.circuit ? -1 : items.length - 1; if (k < 0) break; cut.push(items[k].lift); items.splice(k, 1) }
+  const over = () => minutes({ ...s, rest, items }) > time + 2, pairs = items.filter(i => i.pair).length
+  while (over() && items.length > 2 + pairs) { let k = items.findLastIndex(i => !i.main && !i.pair); if (k < 0) k = s.circuit ? -1 : items.findLastIndex(i => !i.pair); if (k < 0) break; cut.push(items[k].lift); items.splice(k, 1) }
   while (over() && items.some(i => i.sets.length > 2)) items = items.map(i => i.sets.length > 2 ? { ...i, sets: empty(i.sets.length - 1) } : i)
   return cut.length ? { ...s, items, cut } : { ...s, items }
+}
+/* Supersets, for short days and only if the person said yes. Two small lifts that don't share a muscle, done at one spot with the same gear.
+   Opposite muscles lose nothing (Zhang 2025, 19 studies). Pairing big lifts cost some strength (Iversen 2024), so those stay on their own. */
+const SMALL = ['biceps', 'triceps', 'sidedelt', 'reardelt'], SPOT = [l => l.unit === 'db' || l.unit === 'db1', l => l.unit === 'cable', l => l.unit === 'kb', l => l.eq[0] === 'band']
+const pairing = ctx => ctx.prefs?.supersets === true && (ctx.time || ctx.profile.minutes || 60) <= 45
+function pairUp(s, ctx) {
+  const has = s.items.filter(i => !i.main && SMALL.includes(LIFT[i.lift].g)); if (s.circuit || !has.length) return s
+  const sore = sorePlaces(ctx.pains, ctx.today), place = s.place === 'home' ? 'home' : 'gym', first = LIFT[has[0].lift].g, mates = [...new Set([...has.slice(1).map(i => LIFT[i.lift].g), { biceps: 'triceps', triceps: 'biceps', sidedelt: 'biceps', reardelt: 'biceps' }[first], ...SMALL])].filter(g => g !== first)
+  const at = (g, spot) => { const all = choices(g, place, ctx.profile, sore).filter(spot).sort((a, b) => a.eq.length - b.eq.length); return all.find(l => has.some(i => i.lift === l.id)) || all[0] }
+  for (const g of mates) for (const spot of SPOT) {
+    const two = [at(first, spot), at(g, spot)]; if (!two[0] || !two[1]) continue
+    const gone = has.filter(i => [first, g].includes(LIFT[i.lift].g)), n = Math.min(3, Math.max(2, ...gone.map(i => i.sets.length)))
+    return { ...s, items: [...s.items.filter(i => !gone.includes(i)), ...two.map(l => ({ slot: gone.find(i => LIFT[i.lift].g === l.g)?.slot || null, lift: l.id, pair: 1, sets: empty(n) }))] }
+  }
+  return s
+}
+/** Would this workout get a superset if the person said yes? */
+export const couldPair = (plan, ctx) => { const on = { ...ctx, prefs: { ...ctx.prefs, supersets: true } }; return pairing(on) && session(plan, on).items.some(i => i.pair) }
+/** The other half of a superset, or -1. */
+export const mate = (w, i) => w.circuit || !w.items[i]?.pair ? -1 : w.items.findIndex((x, k) => k !== i && x.pair === w.items[i].pair)
+const pairNext = (w, a, b) => { const two = [Math.min(a, b), Math.max(a, b)], n = Math.max(...two.map(i => w.items[i].sets.length)); for (let s = 0; s < n; s++) for (const i of two) if (w.items[i].sets[s] && !w.items[i].sets[s].ok) return [i, s]; return null }
+const oks = x => x.sets.filter(s => s.ok).length
+/** Where to go after logging a set of lift i. */
+export function after(w, i) {
+  if (w.circuit) return nextSet(w); const m = mate(w, i); if (m >= 0) return pairNext(w, i, m) || nextSet(w)
+  const s = w.items[i].sets.findIndex(x => !x.ok); return s >= 0 ? [i, s] : nextSet(w)
 }
 export function base(plan, ctx) {
   if (ctx.prefs.plans?.[plan]) return mine(plan, ctx)
@@ -417,24 +445,28 @@ export function planWeek(ctx) {
 /** What to do next. In a circuit you go round; otherwise you finish one lift first. */
 export function nextSet(w) {
   if (w.circuit) { const n = Math.max(...w.items.map(i => i.sets.length)); for (let s = 0; s < n; s++) for (let i = 0; i < w.items.length; i++) if (w.items[i].sets[s] && !w.items[i].sets[s].ok) return [i, s] }
-  else for (let i = 0; i < w.items.length; i++) { const s = w.items[i].sets.findIndex(x => !x.ok); if (s >= 0) return [i, s] }
+  else for (let i = 0; i < w.items.length; i++) { const m = mate(w, i); if (m >= 0) { const n = pairNext(w, i, m); if (n) return n; continue } const s = w.items[i].sets.findIndex(x => !x.ok); if (s >= 0) return [i, s] }
   return null
 }
 /** Seconds of rest: h for squats and deadlifts, b for other big lifts, s for small ones. m is walking to the next lift and setting it up.
- *  Resting over 60 seconds builds a little more muscle and past 90 adds little (Singer 2024), so a short day never goes under LEAST. */
+ *  Resting over 60 seconds builds a little more muscle and past 90 adds little (Singer 2024), so a normal day never goes under LEAST. */
 export const REST = { h: 180, b: 150, s: 90, m: 90 }, LEAST = { h: 120, b: 90, s: 60 }
 // A bit shorter than usual. Better than leaving a muscle out.
 const TIGHT = { h: 150, b: 120, s: 75 }
+// 30 minutes or less. Still over a minute, which is where muscle starts to suffer (Singer 2024).
+const SHORT = { h: 90, b: 75, s: 60 }
 export const restKind = id => { const g = LIFT[id].g; return ['squat', 'hinge'].includes(g) ? 'h' : ['press', 'incline', 'row', 'pulldown', 'ohp', 'quads', 'glutes'].includes(g) ? 'b' : 's' }
 export function restFor(w, i) {
   if (w.circuit) return nextSet(w)?.[0] === 0 ? 75 : 15
-  const r = { ...REST, ...w.rest }, x = w.items[i]; return x.sets.length && x.sets.every(s => s.ok) ? r.m : r[restKind(x.lift)]
+  const r = { ...REST, ...w.rest }, x = w.items[i], m = mate(w, i); if (m >= 0) return !pairNext(w, i, m) ? r.m : oks(x) > oks(w.items[m]) ? 0 : r.s
+  return x.sets.length && x.sets.every(s => s.ok) ? r.m : r[restKind(x.lift)]
 }
 /** Seconds still to go, by what they are spent on. About 45 seconds a set, and 90 to warm up for a main lift. */
 export function timeParts(s, rest = s.rest) {
   const r = { ...REST, ...rest }, t = { lift: 0, rest: 0, move: 0, warm: 0 }
-  for (const x of s.items) {
+  for (const [i, x] of s.items.entries()) {
     const n = x.sets.filter(y => !y.ok).length, began = n < x.sets.length; if (!n) continue
+    const two = mate(s, i); if (two >= 0) { t.lift += n * 45; if (two > i) { t.rest += n * 10; if (!began) t.move += r.m } else t.rest += (began ? n : n - 1) * r.s; continue } // straight to the other lift, then rest
     t.lift += n * 45; t.rest += (began ? n : n - 1) * r[restKind(x.lift)]
     if (!began) { t.move += r.m; if (x.main && !x.nowarm && !s.nowarm && LIFT[x.lift].unit !== 'bw') t.warm += 90 }
   }
@@ -442,6 +474,7 @@ export function timeParts(s, rest = s.rest) {
 }
 /** The usual rests, or shorter ones if that is what it takes to finish in time. */
 export function fitRest(s, mins, m = REST.m) {
+  if (mins <= 30) { const top = { h: 120, b: 90, s: 60 }; for (let k = 0; k < 3; k++) { const r = { m }; for (const x of ['h', 'b', 's']) r[x] = Math.max(SHORT[x], top[x] - 15 * k); if (k === 2 || timeParts(s, r).all <= mins * 60) return r } }
   let r; for (let k = 1; k > .3; k -= .05) { r = { m }; for (const x of ['h', 'b', 's']) r[x] = Math.max(LEAST[x], Math.round(REST[x] * k / 15) * 15); if (timeParts(s, r).all <= mins * 60) break }
   return r
 }
@@ -578,6 +611,11 @@ export function liftDay(workouts, d) {
   return { names, lifts, sets: lifts.reduce((n, x) => n + x.sets.length, 0), mins: mins.every(m => m >= 3) ? Math.round(mins.reduce((a, b) => a + b)) : 0, works: Object.entries(hit).sort((a, b) => b[1] - a[1]).slice(0, 3).map(x => x[0]), prs: ws.flatMap(w => records(workouts, w)).filter((p, i, a) => a.findLastIndex(q => q.lift === p.lift) === i) }
 }
 
+/** How long ago each muscle was really worked, from the last two weeks. Days is null when it wasn't. */
+export function recency(workouts, today) {
+  const done = workouts.filter(w => w.done && w.d <= today && between(w.d, today) <= 14).sort((a, b) => a.d < b.d ? 1 : -1).map(w => [w.d, volume([w], w.d, w.d)])
+  return ['Chest', 'Lats', 'Upper Back', 'Side Delts', 'Rear Delts', 'Biceps', 'Triceps', 'Quads', 'Hamstrings', 'Glutes', 'Calves', 'Core'].map(m => { const hit = done.find(([, v]) => v[m] >= 1.5); return { m, days: hit ? between(hit[0], today) : null } })
+}
 /* ---------- daily check-in ---------- */
 export function checkin(d, ctx) {
   const T = targets(ctx.profile), goal = ctx.profile.stepGoal || 8000, bulk = (ctx.profile.goal || 'bulk') !== 'cut', on = x => sumFood(ctx.foods.filter(f => f.d === x)), t = on(d)
@@ -606,7 +644,7 @@ export function checkin(d, ctx) {
   const weekOk = avg && avg.p >= T.p * .85 && Math.abs(avg.kcal - T.kcal) < T.kcal * .12
   const head = !bad.length ? 'Good day' : bad.length === 1 ? 'Mostly on track' : weekOk ? 'Off day, good week' : lowSteps && fatty ? 'Low activity and high fat' : 'Off track'
   const ate = t.n ? { kcal: t.kcal, p: t.p, c: t.c, f: t.f, top: [...ctx.foods.filter(f => f.d === d && f.p >= 10).reduce((m, f) => m.set(f.name, (m.get(f.name) || 0) + f.p), new Map())].sort((a, b) => b[1] - a[1]).slice(0, 3).map(x => x[0]) } : null
-  return { head, good, bad, ate, next: next.slice(0, 3), avg, T, need: { kcal: T.kcal - t.kcal, p: T.p - t.p, f: T.f - t.f }, weekOk }
+  return { head, good, bad, ate, steps, goal, next: next.slice(0, 3), avg, T, need: { kcal: T.kcal - t.kcal, p: T.p - t.p, f: T.f - t.f }, weekOk }
 }
 
 /* ---------- supplements and peptides ---------- */

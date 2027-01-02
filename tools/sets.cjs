@@ -1,7 +1,7 @@
 // During a workout: removing a set, undoing it, and reps that follow the weight.
 const { chromium, devices } = require('playwright'), O = process.argv[2], errs = [], ok = (n, x) => x || errs.push(n)
 ;(async () => {
-  const b = await chromium.launch({ args: ['--use-gl=swiftshader', '--enable-unsafe-swiftshader'] }), c = await b.newContext({ ...devices['iPhone 13'], timezoneId: 'America/New_York' }), p = await c.newPage(); p.setDefaultTimeout(8000)
+  const b = await chromium.launch({ args: ['--use-gl=swiftshader', '--enable-unsafe-swiftshader'] }), c = await b.newContext({ ...devices['iPhone 13'], timezoneId: 'America/New_York' }), p = await c.newPage(); p.setDefaultTimeout(8000); p.addInitScript(() => new MutationObserver(() => { if (document.querySelector('dialog[open] #recap')) document.querySelector('dialog').close() }).observe(document, { subtree: true, childList: true, attributes: true }));
   p.on('pageerror', e => errs.push(e.message)); p.on('console', m => m.type() === 'error' && errs.push(m.text()))
   await p.goto(process.env.U); await p.waitForSelector('form')
   await p.evaluate(async () => { const db = await new Promise(r => { const o = indexedDB.open('next-set', 1); o.onsuccess = () => r(o.result) }), tx = db.transaction('rows', 'readwrite'), put = (kind, id, data) => tx.objectStore('rows').put({ id, kind, data, deleted: false, updated_at: new Date().toISOString(), dirty: 1 }), day = n => { const d = new Date(Date.now() - n * 864e5); return new Date(d - d.getTimezoneOffset() * 6e4).toISOString().slice(0, 10) }

@@ -215,7 +215,7 @@ test('every gym gets a full plan from only what it has', () => {
 })
 test('rests fit the time, and big lifts keep the most', () => {
   const at = (minutes, prefs = {}, time = 0) => E.session('A', C({ place: 'gym', time, prefs, profile: { ...P, minutes } })), a = at(60), b = at(30, {}, 30)
-  assert.ok(a.rest.h >= a.rest.b && a.rest.b > a.rest.s); assert.ok(b.rest.b < a.rest.b && b.rest.b >= 90 && b.rest.s >= 60); for (const m of [30, 45, 60, 75]) assert.ok(E.minutes(at(m, {}, m)) <= m + 3, m + ':' + E.minutes(at(m, {}, m)))
+  assert.ok(a.rest.h >= a.rest.b && a.rest.b > a.rest.s); assert.ok(b.rest.b < a.rest.b && b.rest.b >= 75 && b.rest.s >= 60); for (const m of [30, 45, 60, 75]) assert.ok(E.minutes(at(m, {}, m)) <= m + 3, m + ':' + E.minutes(at(m, {}, m)))
   const own = { h: 240, b: 200, s: 120, m: 150 }; assert.deepEqual(at(60, { rest: own }).rest, own); assert.ok(E.minutes(at(75, { rest: own })) > E.minutes({ ...at(75, { rest: own }), rest: E.REST }))
   const w = { ...a, items: a.items.map(i => ({ ...i, sets: i.sets.map(() => ({})) })) }, full = E.timeParts(w).all; w.items[0].sets[0].ok = 1; assert.equal(E.restFor(w, 0), a.rest.b); w.items[0].sets.forEach(s => s.ok = 1); assert.equal(E.restFor(w, 0), a.rest.m); assert.ok(E.timeParts(w).all < full)
 })
@@ -226,3 +226,21 @@ test('a day of lifting adds up, and compares with last time', () => { const y = 
   const past = W('p', y, t - 7 * 864e5, [['barbell-bench-press', S(140, 8)]]), one = W('a', today, t - 7e6, [['barbell-bench-press', S(145, 8), S(145, 7)], ['dumbbell-curl', S(30, 10)]]), two = W('b', today, t - 3e6, [['dumbbell-curl', S(30, 11)]])
   assert.equal(E.liftDay([past], today), null); const a = E.liftDay([past, one], today); assert.equal(a.sets, 3); assert.equal(a.mins, 30); assert.match(a.lifts[0].say, /^5 lb heavier/); assert.equal(a.lifts[1].say, 'First time'); const b = E.liftDay([past, one, two], today); assert.equal(b.sets, 4); assert.equal(b.mins, 60); assert.equal(b.lifts.length, 2); assert.ok(b.works.length) })
 test('yesterday keeps what you ate', () => { const d = E.addDays(today, -1), c = E.checkin(d, C({ foods: [{ d, name: 'Chicken', kcal: 600, p: 60, c: 40, f: 20 }, { d, name: 'Apple', kcal: 90, p: 0, c: 24, f: 0 }] })); assert.equal(c.ate.kcal, 690); assert.deepEqual(c.ate.top, ['Chicken']) })
+
+test('supersets: only when asked for, only on short days, and never the big lifts', () => {
+  const at = (k, time, supersets, more = {}) => E.session(k, C({ place: k.length > 1 ? 'home' : 'gym', time, prefs: { supersets }, profile: { ...P, minutes: 60, home: ['db', 'kb'], ...more } })), two = s => s.items.filter(i => i.pair)
+  for (const k of ['A', 'B', 'C', 'HA', 'HB']) { for (const v of [undefined, false]) assert.equal(two(at(k, 30, v)).length, 0); assert.equal(two(at(k, 60, true)).length, 0)
+    for (const m of [20, 30, 45]) { const s = at(k, m, true), x = two(s).map(i => E.LIFT[i.lift]); assert.equal(x.length, 2, k + m); assert.ok(x.every(l => E.restKind(l.id) === 's')); assert.equal(x[0].unit.replace('db1', 'db'), x[1].unit.replace('db1', 'db')); assert.notEqual(x[0].m[0][0], x[1].m[0][0]); assert.equal(two(s)[0].sets.length, two(s)[1].sets.length); assert.ok(s.items.filter(i => !i.pair).length >= 2); assert.ok(E.minutes(s) <= m + 3, k + m + ':' + E.minutes(s)) } }
+  assert.ok(E.couldPair('A', C({ place: 'gym', time: 30, prefs: {}, profile: P }))); assert.ok(E.couldPair('B', C({ place: 'gym', time: 0, prefs: {}, profile: { ...P, minutes: 30 } }))); assert.ok(!E.couldPair('A', C({ place: 'gym', time: 60, prefs: {}, profile: P })))
+  const own = E.session('A', C({ place: 'gym', time: 30, prefs: { supersets: true, plans: { A: [{ lift: 'barbell-bench-press', sets: 3 }, { lift: 'dumbbell-curl', sets: 3 }] } }, profile: P })); assert.equal(two(own).length, 0)
+})
+test('a superset goes back and forth, and rests after the pair', () => {
+  const w = { rest: { h: 120, b: 90, s: 60, m: 90 }, items: [{ lift: 'dumbbell-curl', pair: 1, sets: [{}, {}] }, { lift: 'dumbbell-rear-delt-fly', pair: 1, sets: [{}, {}] }, { lift: 'lat-pulldown', sets: [{}] }] }, seen = []
+  let n = E.nextSet(w); while (n) { const [i, s] = n; w.items[i].sets[s].ok = 1; seen.push(`${i}${s}:${E.restFor(w, i)}`); n = E.after(w, i); assert.deepEqual(n, E.nextSet(w)) }
+  assert.deepEqual(seen, ['00:0', '10:60', '01:0', '11:90', '20:90'])
+  const late = { items: [{ lift: 'lat-pulldown', sets: [{}, {}] }, { lift: 'dumbbell-curl', sets: [{ ok: 1 }, {}] }] }; assert.deepEqual(E.after(late, 1), [1, 1]) // stays on the lift you are on
+})
+test('how long since each muscle was worked', () => {
+  const W = (d, lift, n) => ({ d: E.addDays(today, d), done: true, plan: 'B', items: [{ lift, sets: Array.from({ length: n }, () => ({ w: 10, r: 10, ok: 1 })) }] }), r = E.recency([W(-2, 'dumbbell-curl', 3), W(-6, 'dumbbell-curl', 3), W(-20, 'seated-leg-curl', 3)], today), of = m => r.find(x => x.m === m).days
+  assert.equal(of('Biceps'), 2); assert.equal(of('Hamstrings'), null); assert.equal(E.recency([W(-1, 'dumbbell-curl', 1)], today).find(x => x.m === 'Biceps').days, null)
+})

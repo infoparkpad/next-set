@@ -12,3 +12,4 @@ test('Costco foods move up, but not past the plain basics', () => {
   assert.equal(at('clementine', true)[0].name, 'Clementine'); assert.equal(at('eggs', true)[0].name, 'Egg, large'); assert.match(at('chobani', true)[0].name, /chobani/i)
   assert.ok(at('costco pizza', true).every(f => f.costco)); assert.match(at('big mac', true)[0].name, /big mac/i)
 })
+test('cooked meals come up by their plain name, and fixed labels stay fixed', () => { for (const q of ['Sushi', 'Burrito bowl', 'Lasagna', 'Pad Thai']) assert.ok(top(q, 3)[0].toLowerCase().startsWith(q.toLowerCase()), q + ': ' + top(q, 3)); assert.ok(ix.rows.length > 80000); const bad = ix.rows.filter(r => { const [, , k, p, c, f] = r.split('\t'); return +k > 7000 || +p * 4 > +k * 1.5 + 60 }); assert.equal(bad.length, 0, bad.slice(0, 5).join('\n')) })
